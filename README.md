@@ -45,6 +45,12 @@ The supported games and their settings are listed in `src/gamedb.h` and `src/gam
 
 ## License
 
-LCD.emu is free to use, change and share under the [MIT license](LICENSE). The license covers the emulator's code only, not any game or artwork.
+LCD.emu is under the [PolyForm Noncommercial License 1.0.0](LICENSE). In plain words:
+
+- ✅ You can use it, change it, build on it and share it for free.
+- ✅ Please credit LCD.emu by cmtz112190-hub: keep the `Required Notice:` line from `LICENSE` with any copy you share, changed or not.
+- ❌ You can't sell it or use it for any commercial purpose.
+
+The license covers the emulator's code only, not any game or artwork. If you'd like to use it commercially, open an issue to ask.
 
 See [NOTICE.md](NOTICE.md) for the third-party code this project builds on and its licenses.

@@ -1,6 +1,6 @@
 # Third-party notices
 
-LCD.emu's own code is under the MIT license (see `LICENSE`). It includes or builds on the following work, and each keeps its own license.
+LCD.emu's own code is under the PolyForm Noncommercial License 1.0.0 (see `LICENSE`). It includes or builds on the following work, and each keeps its own license.
 
 - **MAME**: the SM530 and HMCS40 chip code (`src/chips.h`, `src/hmcs40_ops.h`) follows MAME's `sm530`, `hmcs40` and `hh_hmcs40` cores. Some chip, button and layout data was checked against MAME's `hh_sm510` driver. These MAME files are BSD-3-Clause, by hap. <https://github.com/mamedev/mame>
 - **nanosvg / nanosvgrast**: SVG parser and rasterizer, © 2013-14 Mikko Mononen, zlib license. See `src/third_party/nanosvg-LICENSE.txt`.
