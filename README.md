@@ -43,6 +43,8 @@ The supported games and their settings are listed in `src/gamedb.h` and `src/gam
 | `verify.py` | Developer tool that checks game zips' SVG art |
 | `fixes.json` | Corrections to chip, button and layout data used by `gendb.py` |
 
-## Credits
+## License
 
-See [NOTICE.md](NOTICE.md) for the third-party code this project builds on.
+LCD.emu is free to use, change and share under the [MIT license](LICENSE). The license covers the emulator's code only, not any game or artwork.
+
+See [NOTICE.md](NOTICE.md) for the third-party code this project builds on and its licenses.
