@@ -20,6 +20,10 @@ sh build.sh
 
 This makes `libcmtzlcd_libretro.so`. Copy it to your frontend's cores folder (for RetroArch, usually `~/.config/retroarch/cores`).
 
+## Console for LCD.emu (Windows)
+
+`console/` is the launcher from the HP Retro PC, cut down to the LCD.emu shelf: a home screen, a shelf of covers with company filter, search and favorites, and a full pause menu with save states, buttons, picture and sound. See [console/README.md](console/README.md).
+
 ## Windows app (no RetroArch needed)
 
 `standalone/` holds a small Windows app, `LCD.emu.exe`, with the core built in. Drag a game `.zip` onto its window, or press **O** to open one. It works with a keyboard or a gamepad, shows each game's keys (press **H**), and keeps each game's memory between sessions in `%APPDATA%\LCD.emu\saves`.

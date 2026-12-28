@@ -5,6 +5,10 @@ covers/
 *.svg
 *.png
 *.jpg
+boxart-*/
+# ...except Console's own pictures (its icon, and the CC BY-SA photo on the LCD.emu card)
+!console/assets/console-icon.png
+!console/assets/consoles/lcd.png
 
 # Build output
 dist/
