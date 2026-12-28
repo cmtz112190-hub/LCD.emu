@@ -1,0 +1,48 @@
+# LCD.emu
+
+An emulator for handheld LCD games from the 1980s (Game & Watch-style, Tiger, Konami, Tronica and similar), built as a **libretro core**. It runs in RetroArch or any other libretro frontend, and it's the LCD core used by the Console launcher on Linux.
+
+It emulates the Sharp SM510/SM511 and Hitachi HMCS40 microcontrollers these games ran on, and it draws the LCD segments from each game's SVG artwork.
+
+## ⚠️ No games or artwork included
+
+This repository contains **only the emulator's source code**. It does not include any game programs (ROMs), melody data, screen artwork or box art, and it never will.
+
+**Only use legal copies of games you own.** Game programs and artwork are copyrighted by their makers. Please don't open issues or pull requests asking for, linking to, or containing ROMs or artwork.
+
+## Building
+
+On Linux, with `g++`:
+
+```sh
+sh build.sh
+```
+
+This makes `libcmtzlcd_libretro.so`. Copy it to your frontend's cores folder (for RetroArch, usually `~/.config/retroarch/cores`).
+
+## Game files
+
+A game is a MAME-style `.zip` containing the program, the melody (if the game has one) and the `.svg` screen art. Each file inside the zip is recognized by its SHA-1, so file names don't matter. A photo of the console's screen can be added as `bg.png` (`bg2.png` for a second screen) inside the zip.
+
+The supported games and their settings are listed in `src/gamedb.h` and `src/gamedb_more.h`.
+
+## What's in here
+
+| Path | What it is |
+|---|---|
+| `src/sm511.cpp`, `src/sm511.h` | Sharp SM510/SM511 CPU emulation |
+| `src/chips.h`, `src/hmcs40_ops.h` | Hitachi HMCS40 CPU emulation |
+| `src/lcdscreen.cpp` | Draws the LCD segments from the SVG art |
+| `src/romset.cpp` | Reads game zips and matches files by SHA-1 |
+| `src/libretro.cpp` | The libretro core entry points |
+| `src/gamedb*.h` | List of supported games, buttons and settings |
+| `src/third_party/` | nanosvg, stb_image and an 8×8 font (see NOTICE.md) |
+| `build.sh` | Builds the core |
+| `chk.cpp` | Test tool: loads games and prints their LCD segments |
+| `gendb.py` | Developer tool that regenerates `gamedb_more.h` and `hmcs40_ops.h` |
+| `verify.py` | Developer tool that checks game zips' SVG art |
+| `fixes.json` | Corrections to chip, button and layout data used by `gendb.py` |
+
+## Credits
+
+See [NOTICE.md](NOTICE.md) for the third-party code this project builds on.

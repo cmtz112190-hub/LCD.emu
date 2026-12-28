@@ -1,0 +1,14 @@
+# Never commit games or artwork
+games/
+covers/
+*.zip
+*.svg
+*.png
+*.jpg
+
+# Build output
+*.so
+*.dll
+*.dylib
+*.o
+chk

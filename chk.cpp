@@ -1,0 +1,2 @@
+#include "libretro.cpp"
+int main(int n,char**v){ for(int i=1;i<n;i++){ retro_game_info g{}; g.path=v[i]; if(!retro_load_game(&g)){printf("BAD %s\n",v[i]);continue;} for(int s=0;s<screenCount;s++) for(auto&x:screens[s].segs) printf("SEG %s %d %d.%d.%d %.4f %.4f %.4f %.4f\n",def->gid,s,x.key>>8,x.key>>4&15,x.key&15,(x.x+x.w/2.-screens[s].boxX)/screens[s].boxW,(x.y+x.h/2.-screens[s].boxY)/screens[s].boxH,(double)(x.w-4)/screens[s].boxW,(double)(x.h-4)/screens[s].boxH);} }
