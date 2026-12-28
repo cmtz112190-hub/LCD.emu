@@ -6,6 +6,7 @@ LCD.emu's own code is under the PolyForm Noncommercial License 1.0.0 (see `LICEN
 - **nanosvg / nanosvgrast**: SVG parser and rasterizer, © 2013-14 Mikko Mononen, zlib license. See `src/third_party/nanosvg-LICENSE.txt`.
 - **stb_image**: image loader by Sean Barrett, public domain / MIT. See the license at the end of `src/third_party/stb_image.h`.
 - **font8x8_basic**: 8×8 bitmap font by Daniel Hepper, based on Marcel Sondaar's font, public domain.
+- **SDL2** (Windows app only): © Sam Lantinga, zlib license. Linked into `LCD.emu.exe`, not included in this repository. <https://libsdl.org>
 - **libretro.h**: libretro API header, © 2010-2020 The RetroArch team, MIT license. See the top of `src/libretro.h`.
 
 No game programs, melody data or artwork are included in this repository.

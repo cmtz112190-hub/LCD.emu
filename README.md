@@ -20,6 +20,29 @@ sh build.sh
 
 This makes `libcmtzlcd_libretro.so`. Copy it to your frontend's cores folder (for RetroArch, usually `~/.config/retroarch/cores`).
 
+## Windows app (no RetroArch needed)
+
+`standalone/` holds a small Windows app, `LCD.emu.exe`, with the core built in. Drag a game `.zip` onto its window, or press **O** to open one. It works with a keyboard or a gamepad, shows each game's keys (press **H**), and keeps each game's memory between sessions in `%APPDATA%\LCD.emu\saves`.
+
+To build it, install [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) and download the [SDL2 MinGW development files](https://github.com/libsdl-org/SDL/releases) (`SDL2-devel-2.x-mingw.zip`), then run, in Git Bash:
+
+```sh
+SDL2=/path/to/SDL2-2.x/x86_64-w64-mingw32 sh standalone/build-windows.sh
+```
+
+This makes `dist/LCD.emu.exe`, one file with SDL2 built in.
+
+| Key | Gamepad | Core button |
+|---|---|---|
+| Arrows | D-pad / left stick | Up, Down, Left, Right |
+| Enter or Space | Start | Start |
+| Backspace | Back | Select |
+| Z / X / A / S | A / B / X / Y | B / A / Y / X |
+| Q / W | LB / RB | L / R |
+| E / R | LT / RT | L2 / R2 |
+
+What each button does depends on the game; press **H** in the app to see it. **F5** resets, **F11** toggles full screen and **Esc** quits.
+
 ## Game files
 
 A game is a MAME-style `.zip` containing the program, the melody (if the game has one) and the `.svg` screen art. Each file inside the zip is recognized by its SHA-1, so file names don't matter. A photo of the console's screen can be added as `bg.png` (`bg2.png` for a second screen) inside the zip.
