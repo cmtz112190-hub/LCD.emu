@@ -169,17 +169,35 @@ void LcdScreen::drawBackground(uint32_t* base, int stride, int fbW, int fbH) con
 
 void LcdScreen::drawSegments(uint32_t* fb, int stride, int fbW, int fbH, const uint8_t* segState, float ghost) const {
     const int g = (int)(ghost * 256);
-    for (const Segment& sg : segs) {
+    for (const Segment& s0 : segs) {
+        Segment const& sg = s0; const int sx0 = sg.x + offX, sy0 = sg.y + offY;
         const int mul = segState[sg.key] ? 256 : g;
         if (mul <= 0) continue;
         const uint32_t cr = sg.color & 255, cg = (sg.color >> 8) & 255, cb = (sg.color >> 16) & 255;
-        const int xa = std::max(sg.x, 0), xb = std::min(sg.x + sg.w, fbW);
-        const int ya = std::max(sg.y, 0), yb = std::min(sg.y + sg.h, fbH);
+        if (scX != 1 || scY != 1) {   // stretched: each screen dot takes the shape's dot it came from
+            const float cx = boxX + boxW * 0.5f + offX, cy = boxY + boxH * 0.5f + offY;
+            const int xa = std::max((int)floorf(cx + (sx0 - cx) * scX), 0), xb = std::min((int)ceilf(cx + (sx0 + sg.w - cx) * scX), fbW);
+            const int ya = std::max((int)floorf(cy + (sy0 - cy) * scY), 0), yb = std::min((int)ceilf(cy + (sy0 + sg.h - cy) * scY), fbH);
+            for (int y = ya; y < yb; y++) {
+                const int sy = (int)floorf((y + 0.5f - cy) / scY + cy) - sy0; if (sy < 0 || sy >= sg.h) continue;
+                const uint8_t* al = &sg.alpha[(size_t)sy * sg.w]; uint32_t* row = fb + y * stride;
+                for (int x = xa; x < xb; x++) {
+                    const int sx = (int)floorf((x + 0.5f - cx) / scX + cx) - sx0; if (sx < 0 || sx >= sg.w) continue;
+                    uint32_t a = (al[sx] * mul) >> 8; if (!a) continue;
+                    uint32_t d = row[x];
+                    uint32_t r = (cr * a + (d & 255) * (255 - a)) / 255, gg = (cg * a + ((d >> 8) & 255) * (255 - a)) / 255, b = (cb * a + ((d >> 16) & 255) * (255 - a)) / 255;
+                    row[x] = 0xff000000u | (b << 16) | (gg << 8) | r;
+                }
+            }
+            continue;
+        }
+        const int xa = std::max(sx0, 0), xb = std::min(sx0 + sg.w, fbW);
+        const int ya = std::max(sy0, 0), yb = std::min(sy0 + sg.h, fbH);
         for (int y = ya; y < yb; y++) {
-            const uint8_t* al = &sg.alpha[(size_t)(y - sg.y) * sg.w];
+            const uint8_t* al = &sg.alpha[(size_t)(y - sy0) * sg.w];
             uint32_t* row = fb + y * stride;
             for (int x = xa; x < xb; x++) {
-                uint32_t a = (al[x - sg.x] * mul) >> 8;
+                uint32_t a = (al[x - sx0] * mul) >> 8;
                 if (!a) continue;
                 uint32_t d = row[x];
                 uint32_t r = (cr * a + (d & 255) * (255 - a)) / 255;

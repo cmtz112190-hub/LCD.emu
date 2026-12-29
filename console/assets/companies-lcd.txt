@@ -143,3 +143,6 @@ taynyoke=Elektronika
 kosmicmt=Elektronika
 vespovar=Elektronika
 rzindy500=Tiger
+trunnjmp=Tiger
+tninja=Tiger
+cshuriken=Other

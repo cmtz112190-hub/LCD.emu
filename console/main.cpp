@@ -1,6 +1,6 @@
-// Console for LCD.emu: the owner's Console app, trimmed to its LCD.emu shelf, as a native SDL2 program (Linux and Windows).
-// Home -> shelf (box art) -> game, with a pause menu. The game is played by LCD.emu, a libretro core: on Linux cores/<core>
-// is loaded while a game runs, on Windows it is linked in (win/core_link.cpp).
+// Console for LCD.emu: the owner's Console app, trimmed to its LCD.emu and LCD.sim shelves, as a native SDL2 program (Linux and Windows).
+// Home -> shelf (box art) -> game, with LT's Quick Menu and the RT Menu over it. The game is played by LCD.emu, a libretro core:
+// on Linux cores/<core> is loaded while a game runs, on Windows it is linked in (win/core_link.cpp).
 // Test hook: --test "<frames|button|shot:file ...>" (see runTest).
 #include <SDL2/SDL.h>
 #ifdef _WIN32
@@ -25,10 +25,12 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
 #include "libretro.h"
+#include "romset.h"   // LCD.emu's own zip reader: opens the LCD.sim zips
 namespace fs = std::filesystem;
 using std::string; using std::vector;
 
@@ -37,11 +39,14 @@ using std::string; using std::vector;
 // everywhere: Z = B, X = A, A = Y, S = X, Q = L, W = R, Enter = Start, Backspace / right Shift = Select.
 struct System { const char *id, *name, *tag; Uint32 color; const char *year, *folder, *core, *exts; int artW, artH; const char *pad; bool handheld = false; };
 #define SS " START=start SELECT=back"
-static const System SYSTEMS[] = {   // Console for LCD.emu: only the LCD.emu shelf
+static const System SYSTEMS[] = {   // Console for LCD.emu: only the LCD.emu and LCD.sim shelves
     {"lcd", "LCD.emu", "LCD.EMU", 0x7FB069, "1980", "lcd", "libcmtzlcd_libretro.so", ".zip", 480, 310, "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr" SS, true},   // the owner's own emulator (Desktop/Console/lcd-emu; ~/cmtz-cores/lcd-emu on the HP): LCD games such as Game & Watch; Start = Game A
+    {"lcdsim", "LCD.sim", "LCD.SIM", 0x26A69A, "2026", "lcdsim", "libcmtzlcd_libretro.so", ".zip", 480, 310, "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr" SS, true},   // homemade LCD games (ids "h..."): one zip each, the whole game, played by LCD.emu's own core from its game.json, with every LCD.emu feature (isLcd)
 };
 
+static string curGame;   // "lcd/tbatman": the game being played or chosen on the shelf; its buttons are its own (pad:lcd/tbatman)
 static string padFor(const System &s);   // which Xbox buttons press what: the owner's choice (Buttons page) or s.pad
+static string padKey(const System &s);
 static string APP, GAMES, DATA;
 static bool ends(const string &s, const string &e) { return s.size() >= e.size() && !strcasecmp(s.c_str() + s.size() - e.size(), e.c_str()); }
 static bool accepts(const System &s, const string &f) { std::istringstream e(s.exts); string x; while (e >> x) if (ends(f, x)) return true; return false; }
@@ -51,6 +56,40 @@ static std::map<string, string> prefs;
 static void loadPrefs() {
     std::ifstream f(DATA + "/settings.txt"); string l;
     while (std::getline(f, l)) { auto p = l.find('='); if (p != string::npos) prefs[l.substr(0, p)] = l.substr(p + 1); }
+    // the owner's buttons for single LCD games, as on the HP Retro (each runs once; a change made later is kept)
+    while (std::getline(f, l)) { auto p = l.find('='); if (p != string::npos) prefs[l.substr(0, p)] = l.substr(p + 1); }
+    if (!prefs.count("padBatman")) { prefs["padBatman"] = "1"; if (!prefs.count("pad:lcd/tbatman")) prefs["pad:lcd/tbatman"] = "B=x A=b Y=a X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Batman (Tiger): Attack on X, Pick on A (the owner wish)
+    if (!prefs.count("padBatman2")) { prefs["padBatman2"] = "1"; auto &b = prefs["pad:lcd/tbatman"]; if (b.empty() || b == "B=x A=b Y=a X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back") b = "B=x A=rt Y=a,b,y X=lt L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Batman: Pick on A, B and Y; Max Score on LT
+    if (!prefs.count("padBatman3")) { prefs["padBatman3"] = "1"; auto &b = prefs["pad:lcd/tbatman"]; if (b == "B=x A=rsl Y=a,b,y X=lt L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back") b = "B=x A=rt Y=a,b,y X=lt L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }
+    if (!prefs.count("padBatmana")) { prefs["padBatmana"] = "1"; if (!prefs.count("pad:lcd/tbatmana")) prefs["pad:lcd/tbatmana"] = "B=a,x A=b Y=x X=y L=lb R=rb L2=lt R2=back L3=rsl R3=rsr START=start SELECT=back"; }   // Batman: The Animated Series: Throw/Attack on A and X, Max Score on View (Jump and Fast are on the D-pad)
+    if (!prefs.count("padBttf")) { prefs["padBttf"] = "1"; if (!prefs.count("pad:lcd/tbttf")) prefs["pad:lcd/tbttf"] = "B=x A=rt Y=a,b X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Back to the Future: Accelerate on X, Rescue on A and B, Pause on Y
+    if (!prefs.count("padBatfor")) { prefs["padBatfor"] = "1"; if (!prefs.count("pad:lcd/tbatfor")) prefs["pad:lcd/tbatfor"] = "B=x A=a Y=y X=b L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Batman Forever: Grappling Gun on X, Batarang on Y, Help on A, Thruster on B (Pause stays on LB)
+    if (!prefs.count("padGaunt")) { prefs["padGaunt"] = "1"; if (!prefs.count("pad:lcd/tgaunt")) prefs["pad:lcd/tgaunt"] = "B=a A=y Y=x X=b L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Gauntlet: Pick on X, Attack on A, Bomb on Y, Key on B (Select stays on LB)
+    if (!prefs.count("padHalone2")) { prefs["padHalone2"] = "1"; if (!prefs.count("pad:lcd/thalone2")) prefs["pad:lcd/thalone2"] = "B=y A=b Y=x X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Home Alone 2 (Tiger): Climb/Pick on Y, Trap (left end) on X, Flash (right end) on B, Pause on View (the owner wish)
+    if (!prefs.count("padDdragon")) { prefs["padDdragon"] = "1"; if (!prefs.count("pad:lcd/tddragon")) prefs["pad:lcd/tddragon"] = "B=a A=rt Y=x X=back L=lb R=b L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Double Dragon (Tiger): Punch on X, Kick on A (left end) and B (right end), Status on View, Y nothing (the owner wish)
+    if (!prefs.count("padDdragon3")) { prefs["padDdragon3"] = "1"; if (!prefs.count("pad:lcd/tddragon3")) prefs["pad:lcd/tddragon3"] = "B=a A=x Y=b X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Double Dragon 3 (Tiger): Throw on A, Kick on B, Punch on X, Select on View, Y nothing (the owner wish)
+    if (!prefs.count("padGarg")) { prefs["padGarg"] = "1"; if (!prefs.count("pad:lcd/tgargnf")) prefs["pad:lcd/tgargnf"] = "B=x A=rt Y=a X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Gargoyles Night Flight: Punch/Claw on X, Call on A, Max Score on View (the owner wish)
+    if (!prefs.count("padDennis")) { prefs["padDennis"] = "1"; if (!prefs.count("pad:lcd/tdennis")) prefs["pad:lcd/tdennis"] = "B=a A=b Y=x X=y L=back R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Dennis the Menace: Slingshot Left on X, Slingshot Right on Y, Pick Left on A, Pick Right on B, Pause on View (the owner wish)
+    if (!prefs.count("padBtoads")) { prefs["padBtoads"] = "1"; if (!prefs.count("pad:lcd/tbtoads")) prefs["pad:lcd/tbtoads"] = "B=x A=b Y=a X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Battletoads: Attack Left on X, Attack Right on B, Select on A, Score on View (the owner wish)
+    if (!prefs.count("padHook")) { prefs["padHook"] = "1"; if (!prefs.count("pad:lcd/thook")) prefs["pad:lcd/thook"] = "B=a A=b Y=x X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Hook: Swing Left on X, Swing Right on B, Attack/Pick on A, Pause on View (the owner wish)
+    if (!prefs.count("padSddragon")) { prefs["padSddragon"] = "1"; if (!prefs.count("pad:lcd/tsddragon")) prefs["pad:lcd/tsddragon"] = "B=x A=b Y=y X=a L=back R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Super Double Dragon: Kick Left on X, Kick Right on B, Special Technique on Y, Punch on A, Select on View (the owner wish)
+    if (!prefs.count("padXmen")) { prefs["padXmen"] = "1"; if (!prefs.count("pad:lcd/txmen")) prefs["pad:lcd/txmen"] = "B=a A=b Y=x X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // X-Men: Attack Left on X, Attack Right on B, Punch/Claws on A, Pause on View (the owner wish)
+    if (!prefs.count("padXmenpx")) { prefs["padXmenpx"] = "1"; if (!prefs.count("pad:lcd/txmenpx")) prefs["pad:lcd/txmenpx"] = "B=lt A=x Y=rt X=back L=lb R=rb L2=a R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // X-Men Project X: Jump on X, Move on A, Pick on D-pad down, Pause on View (the owner wish)
+    if (!prefs.count("padHalone")) { prefs["padHalone"] = "1"; if (!prefs.count("pad:lcd/thalone")) prefs["pad:lcd/thalone"] = "B=y A=b Y=x X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Home Alone (Tiger): Climb on Y, Trap Left on X, Trap Right on B, Pause on View (the owner wish)
+    if (!prefs.count("hhNelsonic")) { prefs["hhNelsonic"] = "1"; for (const char *g : {"nstarfox", "nsmb3", "nsmw"}) if (!prefs.count(string("hh:lcd/") + g)) prefs[string("hh:lcd/") + g] = "1"; }   // the Nelsonic watches start in their watch view (the start-up question can still pick Full screen)
+    if (!prefs.count("padShuriken")) { prefs["padShuriken"] = "1"; if (!prefs.count("pad:lcd/cshuriken")) prefs["pad:lcd/cshuriken"] = "B=a A=b Y=x X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; if (!prefs.count("hh:lcd/cshuriken")) prefs["hh:lcd/cshuriken"] = "1"; }   // Shuriken Dojo (an original game, native in LCD.emu): Jump on A (and B), Attack on X, Game B / Sound on View, Sound on LB, On/Start on Menu; Handheld comes up first
+    if (!prefs.count("padApollo")) { prefs["padApollo"] = "1"; if (!prefs.count("pad:lcd/tapollo13")) prefs["pad:lcd/tapollo13"] = "B=a,b A=y Y=back X=x L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Apollo 13: Capture on A and B, Parachute on X, Pause on View, thrusters on LB and RB (the owner wish)
+    if (!prefs.count("padFlash")) { prefs["padFlash"] = "1"; if (!prefs.count("pad:lcd/tflash")) prefs["pad:lcd/tflash"] = "B=b A=a Y=y X=x L=back R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // The Flash (Tiger): Punch/Brake on the d-pad left, Run on right, Tie on X, Pick on A, Pause on View, B and Y nothing (the owner wish)
+    if (!prefs.count("padDummies")) { prefs["padDummies"] = "1"; if (!prefs.count("pad:lcd/tdummies")) prefs["pad:lcd/tdummies"] = "B=x A=a Y=back X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Crash Dummies (Tiger): Accelerate on X, Pick on A, Pause on View, B and Y nothing (the owner wish)
+    if (!prefs.count("padStrider")) { prefs["padStrider"] = "1"; if (!prefs.count("pad:lcd/tstrider")) prefs["pad:lcd/tstrider"] = "B=a A=b Y=x X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // Strider (Tiger): Attack/Pick on X, Weapon on A, Select on View, B and Y nothing (the owner wish)
+    if (!prefs.count("padRtHowto")) { prefs["padRtHowto"] = "1"; for (const char *g : {"tbatmana", "tmigmax", "tpitfight", "trobhood", "tsharr2", "tsuperman", "ttransf2"}) { auto &b = prefs[string("pad:lcd/") + g]; if (b.empty()) b = "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=back L3=rsl R3=rsr START=start SELECT=back"; else if (auto k = b.find(" R2=rt "); k != string::npos) b.replace(k, 7, " R2=back "); } }   // RT opens How to Play in Tiger games: what was on RT moves to View (Max Score in Batman TAS, Max Steel, Superman, Shaq Attaq... Pick On Right in Pit-Fighter, Money in Robin Hood, Transform in Transformers 2)
+    if (!prefs.count("padNelsonic")) { prefs["padNelsonic"] = "1"; if (!prefs.count("pad:lcd/nstarfox")) prefs["pad:lcd/nstarfox"] = "B=a A=x Y=y X=b L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back";   // Star Fox watch: Laser (its MODE button) on A and Menu, Bomb (its SET button) on X and B
+        for (const char *g : {"nsmb3", "nsmw"}) if (!prefs.count(string("pad:lcd/") + g)) prefs[string("pad:lcd/") + g] = "B=back A=a,b Y=y X=x L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // the Mario watches: SET on A, B and X, MODE on Menu and View
+    if (!prefs.count("padLtSave")) { prefs["padLtSave"] = "1"; static const char *M[][3] = {{"tbatman", "B=x A=rt Y=a,b,y X=lt L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=x A=rt Y=a,b,y X=back L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"kst25", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"kloneran", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"knfl", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"kblades", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"kbottom9", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"tkarnov", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"trobocop2", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"tmegaman3", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=b R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"tpitfight", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=back L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=back L3=rsl R3=rsr START=start SELECT=back"}, {"trobhood", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=back L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=b R2=back L3=rsl R3=rsr START=start SELECT=back"}, {"tspidman", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"trobocop3", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"twworld", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"ttransf2", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=back L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=back L3=rsl R3=rsr START=start SELECT=back"}, {"tmigmax", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=back L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=back L3=rsl R3=rsr START=start SELECT=back"}, {"tsuperman", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=back L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=back L3=rsl R3=rsr START=start SELECT=back"}, {"trthuball", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_judge", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_dkjr", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_stennis", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_smb", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_smbn", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_climbern", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_bfightn", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_pinball", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=lb R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_judgeo", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_helmeto", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_mariocmta", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=y R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"gnw_dkcirc", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"rzindy500", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}, {"rztoshden", "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back", "B=a A=b Y=x X=y L=lb R=rb L2=back R2=rt L3=rsl R3=rsr START=start SELECT=back"}};
+        for (auto &m : M) { auto &b = prefs[string("pad:lcd/") + m[0]]; if (b.empty() || b == m[1]) b = m[2]; } }   // LT is Save / Load in every LCD game: what was on it moves to a free button (Game B / Time / Pause / Max Score to View, game actions to a free face button)
+    if (!prefs.count("padRtMenu")) { prefs["padRtMenu"] = "1"; for (const char *g : {"cgalaxn", "gnw_boxing", "gnw_dkong3", "gnw_dkhockey"}) { auto &b = prefs[string("pad:lcd/") + g]; if (b.empty()) b = "B=a A=b Y=x X=y L=lb R=rb L2=lt R2=x L3=rsl R3=rsr START=start SELECT=back"; else if (auto k = b.find(" R2=rt "); k != string::npos) b.replace(k, 7, " R2=x "); } }   // RT opens the RT Menu in every LCD game: P2 Fire / Punch / Spray / Shoot move to X (its Y does nothing in those games)
+    if (!prefs.count("padRocketeer")) { prefs["padRocketeer"] = "1"; if (!prefs.count("pad:lcd/trockteer")) prefs["pad:lcd/trockteer"] = "B=a A=b Y=x X=y L=back R=rb L2=lt R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // The Rocketeer (Tiger): Fire Up on Y, Fire Left on X, Fire Right on B, Pause on View, A nothing (the owner wish)
+    if (!prefs.count("padShadow")) { prefs["padShadow"] = "1"; if (!prefs.count("pad:lcd/tshadow")) prefs["pad:lcd/tshadow"] = "B=x A=a Y=back X=y L=lb R=rb L2=b R2=rt L3=rsl R3=rsr START=start SELECT=back"; }   // The Shadow (Tiger): Kick on A, Punch on X, Shadow on B, Pause on View, Y nothing (the owner wish)
 }
 static void savePrefs() {
     { std::ofstream f(DATA + "/settings.tmp"); for (auto &k : prefs) f << k.first << "=" << k.second << "\n"; }
@@ -58,6 +97,51 @@ static void savePrefs() {
 }
 static int pref(const string &k, int d) { auto i = prefs.find(k); return i == prefs.end() ? d : atoi(i->second.c_str()); }
 static void setPref(const string &k, int v) { prefs[k] = std::to_string(v); savePrefs(); }
+
+// ------------------------------------------------------------------ LCD.sim: homemade LCD games (ids "h..."), each one zip that is the whole game, in <games>/lcdsim
+// LCD.emu's core plays its game.json (runner=json). Console's own part is in the zip's console/ folder: info.txt (name, year, maker, where the screen is in the
+// handheld picture, the lights and their colour, what each button does), handheld.jpg, boxart.jpg, howto.txt. lcdsimUnpack (when the shelf is read) copies that
+// folder out to DATA/lcdsim/<id>/ whenever the zip changes, and assetFile() gives each assets/*-lcd.txt with the LCD.sim games' lines added, so both shelves read alike.
+static bool isLcdSim(const System &s) { return !strcmp(s.id, "lcdsim"); }
+static bool isLcd(const System &s) { return !strcmp(s.id, "lcd") || isLcdSim(s); }   // LCD.emu and LCD.sim: the same core, the same features
+static string lcdsimFile(const string &stem, const string &name) { return DATA + "/lcdsim/" + stem + "/console/" + name; }
+static std::map<string, std::map<string, string>> &lcdsimInfo() { static std::map<string, std::map<string, string>> m; return m; }   // game -> its info.txt
+static void lcdsimRead() {
+    auto &m = lcdsimInfo(); m.clear(); std::error_code e;
+    for (auto &d : fs::directory_iterator(DATA + "/lcdsim", e)) { std::ifstream f(d.path().string() + "/console/info.txt"); if (!f) continue; string l; auto &k = m[d.path().filename().string()];
+        while (std::getline(f, l)) { while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back(); if (l.empty() || l[0] == '#') continue; auto p = l.find('='); if (p != string::npos) k[l.substr(0, p)] = l.substr(p + 1); } }
+}
+static void lcdsimUnpack() {   // each <games>/lcdsim/<id>.zip: its console/ folder out to DATA/lcdsim/<id>/, again only when the zip has changed
+    static Uint32 last = 0; static bool read = false; const Uint32 now = SDL_GetTicks(); if (last && now - last < 3000) return; last = now ? now : 1;
+    std::error_code e; bool changed = false;
+    for (auto &z : fs::directory_iterator(GAMES + "/lcdsim", e)) {
+        const string zip = z.path().string(), stem = z.path().stem().string(); std::error_code x; if (!ends(zip, ".zip") || !z.is_regular_file(x)) continue;
+        const string dir = DATA + "/lcdsim/" + stem; const auto size = fs::file_size(z.path(), x); const auto when = fs::last_write_time(z.path(), x).time_since_epoch().count();
+        const string stamp = std::to_string(size) + " " + std::to_string((long long)when); { std::ifstream f(dir + "/stamp"); string had; std::getline(f, had); if (had == stamp) continue; }
+        fs::remove_all(dir, x); fs::create_directories(dir, x);
+        vector<ZipEntry> files; if (readZip(zip, files)) for (auto &f : files) if (!f.name.compare(0, 8, "console/") && f.name.size() > 8 && f.name.back() != '/' && f.name.find("..") == string::npos) {   // (LCD.emu's own zip reader: on Linux this is unzip)
+            fs::create_directories(fs::path(dir + "/" + f.name).parent_path(), x); std::ofstream(dir + "/" + f.name, std::ios::binary).write((const char *)f.data.data(), f.data.size()); }
+        std::ofstream(dir + "/stamp") << stamp << "\n"; changed = true; printf("LCD.sim: %s unpacked\n", stem.c_str());
+    }
+    if (changed || !read) { read = true; lcdsimRead(); }
+}
+static string lcdsimLines(const string &asset) {   // the LCD.sim games' info.txt, as lines of that assets file
+    string o; for (auto &[stem, k] : lcdsimInfo()) { auto g = [&](const char *n) { auto i = k.find(n); return i == k.end() ? string() : i->second; };
+        if (asset == "names-lcd.txt" || asset == "names-lcdsim.txt") { if (!g("name").empty()) o += stem + "=" + g("name") + "\n"; }
+        else if (asset == "companies-lcd.txt") { if (!g("company").empty()) o += stem + "=" + g("company") + "\n"; }
+        else if (asset == "years-lcd.txt") { if (!g("year").empty()) o += stem + "=" + g("year") + "\n"; }
+        else if (asset == "handheld-lcd.txt") { if (!g("handheld").empty()) o += stem + "=" + g("handheld") + "\n"; }
+        else if (asset == "jobs-lcd.txt") { if (!g("jobs").empty()) o += stem + "=" + g("jobs") + "\n"; }
+        else if (asset == "handheld-buttons.txt") { for (auto &[n, v] : k) if (!n.compare(0, 6, "light:")) o += stem + ":" + n.substr(6) + "=" + v + "\n"; } }
+    return o; }
+static std::stringstream assetFile(const string &name) { std::stringstream s; { std::ifstream f(APP + "/assets/" + name); if (f) s << f.rdbuf(); } s.clear(); s << "\n" << lcdsimLines(name); s.seekg(0); return s; }   // assets/<name>, with the LCD.sim games' own lines
+static string lcdMaker(const string &file) { static std::map<string, string> who; static bool got; if (!got) { got = true; std::ifstream f(APP + "/assets/companies-lcd.txt"); string l; while (std::getline(f, l)) if (auto e = l.find('='); e != string::npos) who[l.substr(0, e)] = l.substr(e + 1); } auto i = who.find(fs::path(file).stem().string()); return i == who.end() ? "" : i->second; }   // assets/companies-lcd.txt: who made this LCD game
+static vector<string> hhChoices(const string &file) { std::ifstream f(APP + "/assets/handheld-cutouts.txt"); string l, me = fs::path(file).stem().string() + "="; while (std::getline(f, l)) if (!l.compare(0, me.size(), me)) return {"Off", "Handheld", "Full screen + buttons"}; return {"Off", "On"}; }   // a game with button circles marked can also play full screen with them beside it
+// assets/handheld-lcd.txt: where the screen is in the handheld's picture ("game=x,y,w,h" in 960 x 620 parts of it); "game=x,y,w,h;x2,y2,w2,h2": a two-screen handheld (Game & Watch Multi Screen), its first screen (top or left) then its second
+static bool handheldSpot(const string &sys, const string &file, SDL_Rect &r, string *img = nullptr, SDL_Rect *r2 = nullptr) {
+    const string stem = fs::path(file).stem().string();
+    if (img) { *img = APP + "/assets/boxart-lcd/" + stem + ".jpg"; if (fs::exists(APP + "/assets/handheld-lcd/" + stem + ".jpg")) *img = APP + "/assets/handheld-lcd/" + stem + ".jpg"; if (sys == "lcdsim" && fs::exists(lcdsimFile(stem, "handheld.jpg"))) *img = lcdsimFile(stem, "handheld.jpg"); }   // the whole handheld, buttons and all (LCD.sim: the picture in the game's own zip)
+    auto f = assetFile("handheld-lcd.txt"); string l; while (std::getline(f, l)) for (const string me : {stem + "=", string("*=")}) if (l.rfind(me, 0) == 0) { SDL_Rect b{0, 0, 0, 0}; const int n = sscanf(l.c_str() + me.size(), "%d,%d,%d,%d;%d,%d,%d,%d", &r.x, &r.y, &r.w, &r.h, &b.x, &b.y, &b.w, &b.h); if (r2) *r2 = n == 8 ? b : SDL_Rect{0, 0, 0, 0}; return n >= 4; } return false; }
 
 // ------------------------------------------------------------------ drawing
 static SDL_Window *win; static SDL_Renderer *ren; static int W, H; static float U;   // U = pixels per "dp" (1.5 on a 1080 screen)
@@ -81,6 +165,7 @@ static SDL_Texture *corner(int r) {   // a white rounded square, cached, drawn i
     int n = r * 2 + 2; SDL_Surface *s = surf(n, n); SDL_FillRect(s, nullptr, 0xFFFFFFFF); roundAlpha(s, r);
     t = SDL_CreateTextureFromSurface(ren, s); SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); SDL_FreeSurface(s); return t;
 }
+static void tri(float x1, float y1, float x2, float y2, float x3, float y3, SDL_Color c);
 static void box(int x, int y, int w, int h, int r, SDL_Color c) {
     if (w < 4 || h < 4) return;
     r = std::max(1, std::min({r, w / 2 - 1, h / 2 - 1}));
@@ -163,7 +248,7 @@ static void drawToast() {
 }
 
 // ------------------------------------------------------------------ input: controllers + keyboard + mouse / touch
-enum { UP, DOWN, LEFT, RIGHT, OK, BACK, PGUP, PGDN, MENU, SETUP, DEL, FIND, KIND, NACT };
+enum { UP, DOWN, LEFT, RIGHT, OK, BACK, PGUP, PGDN, MENU, SETUP, DEL, FIND, KIND, RTKEY, NACT };   // RTKEY: Tab, the keyboard's RT (opens the RT Menu in a game)
 struct Pad { SDL_GameController *c; SDL_JoystickID id; };
 static vector<Pad> pads; static bool quitApp = false, testing = false;
 static float flick; static bool gliding, touched;   // flick: how fast the finger left the glass (pixels a millisecond), told once; gliding: a list still rolls from it; touched: a finger just came down
@@ -223,6 +308,7 @@ static void input() {
             switch (e.key.keysym.sym) {
                 case SDLK_f: act[FIND] = true; break;
                 case SDLK_g: act[KIND] = true; break;
+                case SDLK_TAB: act[RTKEY] = true; break;
                 case SDLK_RETURN: act[OK] = true; break; case SDLK_ESCAPE: act[MENU] = act[BACK] = true; break; case SDLK_BACKSPACE: act[BACK] = true; break;
                 case SDLK_PAGEUP: act[PGUP] = true; break; case SDLK_PAGEDOWN: act[PGDN] = true; break; case SDLK_s: act[SETUP] = true; break; case SDLK_DELETE: act[DEL] = true; break;
             }
@@ -317,12 +403,10 @@ static bool powerBox() {
     F(set_input_state) F(get_system_info) F(get_system_av_info) F(set_controller_port_device) F(reset) F(run) F(serialize_size) F(serialize) \
     F(unserialize) F(load_game) F(unload_game) F(get_memory_data) F(get_memory_size)
 
-// ------------------------------------------------------------------ how a game looks: ten pictures (a small program on the graphics chip draws them) and five sizes, kept per game
-static const vector<string> LOOKS = {"Sharp", "Smooth", "CRT lines", "Old TV", "Arcade", "Dot matrix", "Handheld", "Game Boy", "Black & white", "Green screen"}, SIZES = {"Tiny", "Smaller", "Small", "Original", "Large", "Zoom", "Stretched"};
-static string lookKey(const System &s, const string &file) { return string("look:") + s.id + "/" + fs::path(file).stem().string(); }
+// ------------------------------------------------------------------ how a game looks (a small program on the graphics chip draws it) and seven sizes, kept per game
+static const vector<string> SIZES = {"Tiny", "Smaller", "Small", "Original", "Large", "Zoom", "Stretched"};
 static string sizeKey(const System &s, const string &file) { return string("size:") + s.id + "/" + fs::path(file).stem().string(); }
-static int lookOf(const System &s, const string &file) {
-    return std::clamp(pref(lookKey(s, file), pref(s.handheld ? "crt:handheld" : "crt", !s.handheld) ? 2 : 0), 0, 9); }   // a game without its own: as it always was
+static int lookOf(const System &, const string &) { return 1; }   // LCD games: always Smooth (the owner's wish), so there is no choice of look
 static int sizeOf(const System &s, const string &file) { return std::clamp(pref(sizeKey(s, file), pref("stretch", 0) ? 4 : 1), -2, 4) + 2; }   // saved as -2 (Tiny) .. 4 (Stretched); 0 was the smallest once
 static void setSize(const System &s, const string &file, int v) { setPref(sizeKey(s, file), v - 2); }
 static SDL_Rect sizeRect(float asp, int size, float rows) {   // rows: how many the game draws, top to bottom
@@ -391,6 +475,33 @@ void main() {
     }
 }
 namespace core {
+    // Handheld (LCD games): the real handheld's picture round the game, and where its screen is in it
+    static SDL_Texture *hhTex; static SDL_Rect hhIn, hhIn2, hhSrc[2]; static bool hhDual; static int hhW, hhH, hhMode, hhSrcW, hhSrcH; /* hhDual: two screens (hhIn, hhIn2 in the picture); hhSrc: where each is in the core's picture, found once from it (hhSrcW x hhSrcH) */ struct HhCut { float x, y, r; }; static vector<HhCut> hhCuts;   // hhMode 2: the game full screen, the handheld's two button circles (assets/handheld-cutouts.txt) beside it
+    static bool hhCutsFor(const string &file, vector<HhCut> &c) { c.clear(); const string me = fs::path(file).stem().string() + "="; std::ifstream f(APP + "/assets/handheld-cutouts.txt"); string l;   // game=leftX,leftY,radius;rightX,rightY,radius in the picture's own pixels
+        while (std::getline(f, l)) if (!l.compare(0, me.size(), me)) { HhCut a, b; if (sscanf(l.c_str() + me.size(), "%f,%f,%f;%f,%f,%f", &a.x, &a.y, &a.r, &b.x, &b.y, &b.r) == 6) c = {a, b}; } return !c.empty(); }
+    struct HhButton { unsigned id; SDL_Rect r; int shape; }; static vector<HhButton> hhButtons; static Uint32 hhColor;   // assets/handheld-buttons.txt: where the handheld's buttons are in its picture, lit while held; hhColor: 0 = the usual white light with a pale yellow glow, else 0x1000000 | the game's own colour ("game:color=FFD800")
+    static void useHandheld(const string &sysId, const string &file) {   // Handheld on (pref hh:lcd/game): the game's picture round it
+        if (hhTex) { SDL_DestroyTexture(hhTex); hhTex = nullptr; } SDL_Rect r;
+        string img; SDL_Rect r2; hhDual = false; hhSrcW = hhSrcH = 0; hhMode = pref("hh:" + curGame, 0); if (!hhMode || !handheldSpot(sysId, file, r, &img, &r2)) return; if (hhMode == 2 && !hhCutsFor(file, hhCuts)) hhMode = 1;
+        hhTex = IMG_LoadTexture(ren, img.c_str()); if (!hhTex) return;
+        hhButtons.clear(); hhColor = 0; { static const std::map<string, unsigned> ids = {{"up", RETRO_DEVICE_ID_JOYPAD_UP}, {"down", RETRO_DEVICE_ID_JOYPAD_DOWN}, {"left", RETRO_DEVICE_ID_JOYPAD_LEFT}, {"right", RETRO_DEVICE_ID_JOYPAD_RIGHT}, {"a", RETRO_DEVICE_ID_JOYPAD_A}, {"b", RETRO_DEVICE_ID_JOYPAD_B},
+            {"x", RETRO_DEVICE_ID_JOYPAD_X}, {"y", RETRO_DEVICE_ID_JOYPAD_Y}, {"l", RETRO_DEVICE_ID_JOYPAD_L}, {"r", RETRO_DEVICE_ID_JOYPAD_R}, {"l2", RETRO_DEVICE_ID_JOYPAD_L2}, {"r2", RETRO_DEVICE_ID_JOYPAD_R2}, {"l3", RETRO_DEVICE_ID_JOYPAD_L3}, {"r3", RETRO_DEVICE_ID_JOYPAD_R3}, {"start", RETRO_DEVICE_ID_JOYPAD_START}, {"select", RETRO_DEVICE_ID_JOYPAD_SELECT}};
+            const string me = fs::path(file).stem().string() + ":"; auto f = assetFile("handheld-buttons.txt"); string l;
+            while (std::getline(f, l)) if (!l.compare(0, me.size(), me)) { auto e = l.find('='); if (e == string::npos) continue; if (l.compare(me.size(), e - me.size(), "color") == 0) { hhColor = 0x1000000 | ((Uint32)strtoul(l.c_str() + e + 1, nullptr, 16) & 0xFFFFFF); continue; } auto i = ids.find(l.substr(me.size(), e - me.size())); SDL_Rect r; if (i != ids.end() && sscanf(l.c_str() + e + 1, "%d,%d,%d,%d", &r.x, &r.y, &r.w, &r.h) == 4) hhButtons.push_back({i->second, r, ends(l, ",up") ? 1 : ends(l, ",down") ? 2 : ends(l, ",left") ? 3 : ends(l, ",right") ? 4 : 0}); } }   // ",up" / ",down" / ",left" / ",right" at the end: a triangle button pointing that way
+        SDL_QueryTexture(hhTex, nullptr, nullptr, &hhW, &hhH); const float kx = hhW / 960.f, ky = hhH / 620.f; hhIn = {(int)lroundf(r.x * kx), (int)lroundf(r.y * ky), (int)lroundf(r.w * kx), (int)lroundf(r.h * ky)}; SDL_SetTextureScaleMode(hhTex, SDL_ScaleModeLinear);
+        hhDual = r2.w > 0 && r2.h > 0; if (hhDual) hhIn2 = {(int)lroundf(r2.x * kx), (int)lroundf(r2.y * ky), (int)lroundf(r2.w * kx), (int)lroundf(r2.h * ky)}; }
+    // a two-screen game's picture from the core: its screens stacked (taller than wide) or side by side, a black gap between; each screen = the lit part of its side of the gap
+    static void hhSplit(const void *data, int w, int h, size_t pitch, bool px32) {
+        auto lit = [&](int x, int y) { const uint8_t *row = (const uint8_t *)data + (size_t)y * pitch; return px32 ? (((const uint32_t *)row)[x] & 0xFFFFFF) != 0 : ((const uint16_t *)row)[x] != 0; };
+        const bool stack = h > w; const int n = stack ? h : w, m = stack ? w : h; vector<char> any(n, 0);
+        for (int i = 0; i < n; i++) for (int j = 0; j < m; j += 2) if (stack ? lit(j, i) : lit(i, j)) { any[i] = 1; break; }
+        int g0 = -1, g1 = -1, best = 1 << 30; for (int i = 0; i < n;) { if (any[i]) { i++; continue; } int e = i; while (e < n && !any[e]) e++; const int mid = (i + e) / 2; if (i > 0 && e < n && e - i >= 2 && abs(mid - n / 2) < best) { best = abs(mid - n / 2); g0 = i; g1 = e; } i = e; }
+        if (g0 < 0) { g0 = n / 2 - 4; g1 = n / 2 + 4; }   // no gap found: halves
+        for (int k = 0; k < 2; k++) { const int a = k ? g1 : 0, b = k ? n : g0; int lo = m, hi = -1, s0 = b, s1 = a - 1;   // along the split: a..b; across: lo..hi
+            for (int i = a; i < b; i++) { bool on = false; for (int j = 0; j < m; j++) if (stack ? lit(j, i) : lit(i, j)) { lo = std::min(lo, j); on = true; break; } if (!on) continue; s0 = std::min(s0, i); s1 = std::max(s1, i); for (int j = m - 1; j > hi; j--) if (stack ? lit(j, i) : lit(i, j)) { hi = j; break; } }
+            if (hi < lo || s1 < s0) { lo = 0; hi = m - 1; s0 = a; s1 = b - 1; }
+            hhSrc[k] = stack ? SDL_Rect{lo, s0, hi - lo + 1, s1 - s0 + 1} : SDL_Rect{s0, lo, s1 - s0 + 1, hi - lo + 1}; }
+        hhSrcW = w; hhSrcH = h; printf("handheld: two screens %dx%d+%d+%d and %dx%d+%d+%d of %dx%d\n", hhSrc[0].w, hhSrc[0].h, hhSrc[0].x, hhSrc[0].y, hhSrc[1].w, hhSrc[1].h, hhSrc[1].x, hhSrc[1].y, w, h); }
     static void *so; static retro_system_av_info av; static retro_pixel_format fmt; static bool ended;
     static SDL_Texture *frame, *big; static int fw, fh, maxW, maxH, bigW, bigH;
     static std::map<string, string> opts; static string sysDir, saveDir; static vector<uint8_t> rom; static bool optsChanged;
@@ -429,6 +540,7 @@ namespace core {
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
             frame = SDL_CreateTexture(ren, fmt == RETRO_PIXEL_FORMAT_XRGB8888 ? SDL_PIXELFORMAT_RGB888 : fmt == RETRO_PIXEL_FORMAT_RGB565 ? SDL_PIXELFORMAT_RGB565 : SDL_PIXELFORMAT_XRGB1555, SDL_TEXTUREACCESS_STREAMING, maxW, maxH);
         }
+        if (hhTex && hhDual && (hhSrcW != (int)w || hhSrcH != (int)h)) hhSplit(data, (int)w, (int)h, pitch, fmt == RETRO_PIXEL_FORMAT_XRGB8888);
         SDL_Rect r{0, 0, (int)w, (int)h}; SDL_UpdateTexture(frame, &r, data, (int)pitch); fw = w; fh = h;
     }
     // sound: resampled to 48 kHz, a hair faster or slower (0.5 % at most) so about 45 ms stay queued: no gaps, no lag
@@ -469,16 +581,26 @@ namespace core {
         std::istringstream in(pad); string t; while (in >> t) { auto e = t.find('='); std::istringstream l(t.substr(e + 1)); string b; while (std::getline(l, b, ',')) binds[R.at(t.substr(0, e))].push_back(X.at(b)); }
     }
     static bool solo;   // a handheld: one player, so any controller will do
+    static bool noLt, noRt;   // LCD games: LT is Console's Quick Menu, RT its RT Menu, never the game's
+    static vector<int> dirBind[4];   // LCD games: the buttons that press Up, Down, Left, Right in place of the D-pad ("dirs:lcd/<game>" = "UP=dpup DOWN=dpdown LEFT=dpleft RIGHT=b"); empty = the D-pad. The left stick always moves too
+    static void bindDirs(const string &d) {
+        static const char *K[4] = {"UP", "DOWN", "LEFT", "RIGHT"};
+        static const std::map<string, int> X = {{"a", SDL_CONTROLLER_BUTTON_A}, {"b", SDL_CONTROLLER_BUTTON_B}, {"x", SDL_CONTROLLER_BUTTON_X}, {"y", SDL_CONTROLLER_BUTTON_Y}, {"lb", SDL_CONTROLLER_BUTTON_LEFTSHOULDER}, {"rb", SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}, {"start", SDL_CONTROLLER_BUTTON_START}, {"back", SDL_CONTROLLER_BUTTON_BACK},
+            {"dpup", SDL_CONTROLLER_BUTTON_DPAD_UP}, {"dpdown", SDL_CONTROLLER_BUTTON_DPAD_DOWN}, {"dpleft", SDL_CONTROLLER_BUTTON_DPAD_LEFT}, {"dpright", SDL_CONTROLLER_BUTTON_DPAD_RIGHT}};   // (never LT / RT: the menus)
+        for (auto &v : dirBind) v.clear(); std::istringstream in(d); string t;
+        while (in >> t) { auto e = t.find('='); if (e == string::npos) continue; int k = -1; for (int i = 0; i < 4; i++) if (!t.compare(0, e, K[i])) k = i; if (k < 0) continue;
+            std::istringstream l(t.substr(e + 1)); string b; while (std::getline(l, b, ',')) if (auto i = X.find(b); i != X.end()) dirBind[k].push_back(i->second); } }
+    static bool dirBtn(int p, int k, int pad) { if (dirBind[k].empty()) return btn(p, pad); for (int b : dirBind[k]) if (btn(p, b)) return true; return false; }
     static bool raw(int p, int i) {
         const Uint8 *k = SDL_GetKeyboardState(nullptr); const int T = 14000; bool kb = p == 0; if (solo && !p) p = viaSdl() || !testing ? soloPad() : 0;
         switch (i) {
-            case RETRO_DEVICE_ID_JOYPAD_UP: return btn(p, SDL_CONTROLLER_BUTTON_DPAD_UP) || (axis(p, 1) < -T) || (kb && k[SDL_SCANCODE_UP]);
-            case RETRO_DEVICE_ID_JOYPAD_DOWN: return btn(p, SDL_CONTROLLER_BUTTON_DPAD_DOWN) || (axis(p, 1) > T) || (kb && k[SDL_SCANCODE_DOWN]);
-            case RETRO_DEVICE_ID_JOYPAD_LEFT: return btn(p, SDL_CONTROLLER_BUTTON_DPAD_LEFT) || (axis(p, 0) < -T) || (kb && k[SDL_SCANCODE_LEFT]);
-            case RETRO_DEVICE_ID_JOYPAD_RIGHT: return btn(p, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || (axis(p, 0) > T) || (kb && k[SDL_SCANCODE_RIGHT]);
+            case RETRO_DEVICE_ID_JOYPAD_UP: return dirBtn(p, 0, SDL_CONTROLLER_BUTTON_DPAD_UP) || (axis(p, 1) < -T) || (kb && k[SDL_SCANCODE_UP]);
+            case RETRO_DEVICE_ID_JOYPAD_DOWN: return dirBtn(p, 1, SDL_CONTROLLER_BUTTON_DPAD_DOWN) || (axis(p, 1) > T) || (kb && k[SDL_SCANCODE_DOWN]);
+            case RETRO_DEVICE_ID_JOYPAD_LEFT: return dirBtn(p, 2, SDL_CONTROLLER_BUTTON_DPAD_LEFT) || (axis(p, 0) < -T) || (kb && k[SDL_SCANCODE_LEFT]);
+            case RETRO_DEVICE_ID_JOYPAD_RIGHT: return dirBtn(p, 3, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || (axis(p, 0) > T) || (kb && k[SDL_SCANCODE_RIGHT]);
         }
         if (binds[i].empty()) return false;   // not a button of this console
-        for (int b : binds[i]) if (b >= 200 ? axis(p, b < 202 ? 2 : 3) * (b & 1 ? 1 : -1) > T : b >= 100 ? axis(p, b - 100) > T : btn(p, b)) return true;
+        for (int b : binds[i]) if ((noLt && b == 100 + SDL_CONTROLLER_AXIS_TRIGGERLEFT) || (noRt && b == 100 + SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) continue; else if (b >= 200 ? axis(p, b < 202 ? 2 : 3) * (b & 1 ? 1 : -1) > T : b >= 100 ? axis(p, b - 100) > T : btn(p, b)) return true;
         static const std::map<int, int> K = {{0, SDL_SCANCODE_Z}, {8, SDL_SCANCODE_X}, {1, SDL_SCANCODE_A}, {9, SDL_SCANCODE_S}, {10, SDL_SCANCODE_Q}, {11, SDL_SCANCODE_W}, {3, SDL_SCANCODE_RETURN}, {2, SDL_SCANCODE_BACKSPACE}};
         auto f = K.find(i); return kb && f != K.end() && (k[f->second] || (i == 2 && k[SDL_SCANCODE_RSHIFT]));
     }
@@ -505,7 +627,8 @@ namespace core {
         CORE_FUNCS
 #undef F
         ramAt = [](int a) { unsigned char *m = (unsigned char *)get_memory_data(RETRO_MEMORY_SYSTEM_RAM); return m && a >= 0 && a < (int)get_memory_size(RETRO_MEMORY_SYSTEM_RAM) ? (int)m[a] : -1; };
-        sysDir = GAMES + "/system"; saveDir = DATA + "/saves/" + s.id; fmt = RETRO_PIXEL_FORMAT_0RGB1555; ended = false; ignoreHeld(); bind(padFor(s).c_str()); solo = s.handheld; pos = 0; lastL = lastR = 0; sumL = sumR = sumN = 0; ratio = 1; gaps = 0;
+        curGame = string(s.id) + "/" + fs::path(file).stem().string(); sysDir = GAMES + "/system"; saveDir = DATA + "/saves/" + s.id; fmt = RETRO_PIXEL_FORMAT_0RGB1555; ended = false; useHandheld(s.id, file); ignoreHeld(); bind(padFor(s).c_str()); { auto d = prefs.find("dirs:" + curGame); bindDirs(isLcd(s) && d != prefs.end() ? d->second : ""); } noLt = isLcd(s); noRt = noLt; solo = s.handheld; pos = 0; lastL = lastR = 0; sumL = sumR = sumN = 0; ratio = 1; gaps = 0;
+        if (isLcd(s)) { auto i = prefs.find("nudge:" + curGame); opts["cmtzlcd_nudge"] = i != prefs.end() ? i->second : "0,0"; }   // the segments, lined up by the owner on the HP Retro (its Picture > Line up segments)
         if (const char *o = getenv("CONSOLE_OPTS")) { std::istringstream i(o); string x; while (std::getline(i, x, ';')) { auto q = x.find('='); if (q != string::npos) opts[x.substr(0, q)] = x.substr(q + 1); } }   // to try core options: "name=value;name=value"
         set_environment(env); init(); set_video_refresh(video); set_audio_sample(sample); set_audio_sample_batch(audio); set_input_poll(poll); set_input_state(state);
         retro_system_info si{}; get_system_info(&si); retro_game_info g{}; g.path = file.c_str();
@@ -517,10 +640,45 @@ namespace core {
         printf("core %s %s, %.4f fps, %.0f Hz sound, aspect %.3f\n", si.library_name, si.library_version, av.timing.fps, inRate, av.geometry.aspect_ratio);
         return true;
     }
+    static bool hhWiz; static unsigned hhWizMask; static float hhAlpha = 1;   // Button Setup (RT Menu): only the button being set is lit (hhWizMask: 1 << its core ids), pulsing (hhAlpha)
+    static bool hhLit(const HhButton &b) { static const bool all = getenv("CONSOLE_HH_BUTTONS_ALL") != nullptr; if (hhWiz) return hhWizMask >> b.id & 1; return all || state(0, RETRO_DEVICE_JOYPAD, 0, b.id); }   // (all: every light on, to check where the spots are)
+    static void hhLight(const HhButton &b, float fx, float fy, float k) {   // a held button's glow, its spot drawn at fx,fy at scale k
+        int x = (int)lroundf(fx), y = (int)lroundf(fy), w = (int)lroundf(b.r.w * k), h = (int)lroundf(b.r.h * k), m = std::max(3, w / 8); const Uint32 glow = hhColor ? hhColor & 0xFFFFFF : 0xFFF3A0, spot = hhColor ? hhColor & 0xFFFFFF : 0xFFFFFF; const int sa = hhColor ? 175 : 120;
+        if (b.shape >= 3) { SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND); const float q = std::max(3, h / 8) * .45f, cy = y + h / 2.f, tip = b.shape == 3 ? x : x + w, base = b.shape == 3 ? x + w : x, d = b.shape == 3 ? -1.f : 1.f;   // a triangle on its side: its point left (3) or right (4)
+            tri(tip + d * q * 1.6f, cy, base - d * q * .8f, y - q * 1.7f, base - d * q * .8f, y + h + q * 1.7f, col(glow, (int)(90 * (hhWiz ? hhAlpha : 1.f)))); tri(tip, cy, base, y, base, y + h, col(spot, (int)(sa * (hhWiz ? hhAlpha : 1.f)))); return; }
+        if (b.shape) { SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND); const float q = m * .45f, cx = x + w / 2.f, tip = b.shape == 1 ? y : y + h, base = b.shape == 1 ? y + h : y, d = b.shape == 1 ? -1.f : 1.f;   // a triangle: its point and its flat side
+            tri(cx, tip + d * q * 1.6f, x - q * 1.7f, base - d * q * .8f, x + w + q * 1.7f, base - d * q * .8f, col(glow, (int)(90 * (hhWiz ? hhAlpha : 1.f)))); tri(cx, tip, x, base, x + w, base, col(spot, (int)(sa * (hhWiz ? hhAlpha : 1.f)))); return; }
+        box(x - m, y - m, w + 2 * m, h + 2 * m, (std::min(w, h) + 2 * m) / 2, col(glow, (int)(90 * (hhWiz ? hhAlpha : 1.f)))); box(x, y, w, h, std::min(w, h) / 2, col(spot, (int)(sa * (hhWiz ? hhAlpha : 1.f)))); }
+    static void hhSides() {   // Full screen + buttons: the handheld's two button circles cut out of its picture, one each side of the game, lit while held
+        const float D = std::min(W * .17f, H * .4f), ys = H * .58f; SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        for (int i = 0; i < 2 && i < (int)hhCuts.size(); i++) { const auto &c = hhCuts[i]; const float dx = i ? W - W * .115f : W * .115f, k = D / (2 * c.r); const int N = 72;
+            vector<SDL_Vertex> v; v.reserve(N * 3); SDL_Color wc{255, 255, 255, 255};
+            auto at = [&](float a) { float ux = c.x + cosf(a) * c.r, uy = c.y + sinf(a) * c.r; return SDL_Vertex{{dx + cosf(a) * c.r * k, ys + sinf(a) * c.r * k}, wc, {ux / hhW, uy / hhH}}; };
+            for (int n = 0; n < N; n++) { float a0 = n * 6.2831853f / N, a1 = (n + 1) * 6.2831853f / N; v.push_back({{dx, ys}, wc, {c.x / hhW, c.y / hhH}}); v.push_back(at(a0)); v.push_back(at(a1)); }
+            SDL_RenderGeometry(ren, hhTex, v.data(), (int)v.size(), nullptr, 0);
+            for (auto &b : hhButtons) { const float bx = b.r.x + b.r.w / 2.f, by = b.r.y + b.r.h / 2.f; if ((bx - c.x) * (bx - c.x) + (by - c.y) * (by - c.y) > c.r * c.r || !hhLit(b)) continue;
+                hhLight(b, dx + (b.r.x - c.x) * k, ys + (b.r.y - c.y) * k, k); } } }
     static void draw(int look, int size) {
         if (!frame || !fw) return;
         float shape = av.geometry.aspect_ratio > 0 ? av.geometry.aspect_ratio : fh > 500 ? 4 / 3.f : (float)fw / fh;
         float gw = fw, gh = fh; while (gh > 300) gh /= 2; while (gw > 520) gw /= 2;   // the lines and dots follow the game's own rows; high resolutions count as a normal one
+        if (hhTex && hhMode == 2) {   // Full screen + buttons: the game big in the middle, the button circles at the sides
+            hhSides(); const float side = W * .22f, bw = W - 2 * side, bh = (float)H; float w = bw, h = w / shape; if (h > bh) { h = bh; w = h * shape; }
+            area = {(int)lroundf(W / 2.f - w / 2), (int)lroundf(H / 2.f - h / 2), (int)lroundf(w), (int)lroundf(h)};
+            if (looks::draw(frame, fw, fh, gw, gh, area, look, 0)) return;
+            SDL_SetTextureScaleMode(frame, SDL_ScaleModeLinear); SDL_Rect sr{0, 0, fw, fh}, d = area; SDL_RenderCopy(ren, frame, &sr, &d); return; }
+        if (hhTex) {   // Handheld: the game in the handheld's own screen, the picture as big as the screen allows (Size does not count here)
+            const float k = std::min((float)W / hhW, (float)H / hhH), cx = W / 2.f, cy = H / 2.f; SDL_Rect f{(int)lroundf(cx - hhW * k / 2), (int)lroundf(cy - hhH * k / 2), (int)lroundf(hhW * k), (int)lroundf(hhH * k)};
+            SDL_RenderCopy(ren, hhTex, nullptr, &f);
+            for (auto &b : hhButtons) if (hhLit(b)) hhLight(b, f.x + b.r.x * k, f.y + b.r.y * k, k);
+            if (hhDual && hhSrcW == fw && hhSrcH == fh) {   // two screens: each part of the core's picture in its own window of the handheld (nothing drawn over the hinge)
+                SDL_SetTextureScaleMode(frame, SDL_ScaleModeLinear); int ax0 = 1 << 30, ay0 = 1 << 30, ax1 = -(1 << 30), ay1 = -(1 << 30);
+                for (int i = 0; i < 2; i++) { const SDL_Rect &in = i ? hhIn2 : hhIn; SDL_Rect d{(int)lroundf(f.x + in.x * k), (int)lroundf(f.y + in.y * k), (int)lroundf(in.w * k), (int)lroundf(in.h * k)};
+                    SDL_RenderCopy(ren, frame, &hhSrc[i], &d); ax0 = std::min(ax0, d.x); ay0 = std::min(ay0, d.y); ax1 = std::max(ax1, d.x + d.w); ay1 = std::max(ay1, d.y + d.h); }
+                area = {ax0, ay0, ax1 - ax0, ay1 - ay0}; return; }
+            area = {(int)lroundf(f.x + hhIn.x * k), (int)lroundf(f.y + hhIn.y * k), (int)lroundf(hhIn.w * k), (int)lroundf(hhIn.h * k)};
+            if (looks::draw(frame, fw, fh, fw, fh, area, look, 0)) return;
+            SDL_Rect sr{0, 0, fw, fh}, d = area; SDL_RenderCopy(ren, frame, &sr, &d); return; }
         area = sizeRect(shape, size, gh);
         if (looks::draw(frame, fw, fh, gw, gh, area, look, 0)) return;
         bool crt = look > 1;   // no such program on this computer: only the plain picture and the lines
@@ -555,7 +713,7 @@ static string readable(string n) {   // "Legend of Zelda, The (USA).zip" -> "The
 static string titleKey(const string &file) {   // "Game & Watch Ball (Japan).zip" and "Game & Watch Ball.jpg" -> "gamewatchball"
     string k; for (unsigned char c : readable(file)) if (c >= 0x80 || isalnum(c)) k += tolower(c); return k; }
 static std::map<string, string> listNames(const string &id) {   // assets/names-<id>.txt: "tsonic=Sonic the Hedgehog", for games kept under short names
-    std::map<string, string> m; std::ifstream f(APP + "/assets/names-" + id + ".txt"); string l; while (std::getline(f, l)) { auto p = l.find('='); if (p != string::npos) m[l.substr(0, p)] = l.substr(p + 1); } return m; }
+    std::map<string, string> m; auto f = assetFile("names-" + id + ".txt"); string l; while (std::getline(f, l)) { auto p = l.find('='); if (p != string::npos) m[l.substr(0, p)] = l.substr(p + 1); } return m; }
 static bool writeFile(const string &f, const void *d, size_t n) {
     string t = f + ".tmp"; { std::ofstream o(t, std::ios::binary); o.write((const char *)d, n); o.flush(); if (!o) return false; }
     std::error_code e; fs::rename(t, f, e); return !e;
@@ -578,6 +736,7 @@ static void icon(const string &n, int x, int y, SDL_Color c) {   // drawn, as th
     if (n == "play") tri(X - 8 * u, Y - 12 * u, X - 8 * u, Y + 12 * u, X + 13 * u, Y, c);
     else if (n == "save" || n == "load") { float d = n == "save" ? 1 : -1; box(x - dp(3), y - dp(n == "save" ? 13 : 3), dp(6), dp(12), 0, c); tri(X - 10 * u, Y - (d > 0 ? 2 : 2) * u, X + 10 * u, Y - 2 * u, X, Y + (d > 0 ? 8 : -13) * u, c); box(x - dp(12), y + dp(11), dp(24), dp(4), dp(1), c); }
     else if (n == "reset") { ring(X, Y, 10 * u, 4 * u, .02f, .8f, c); tri(X + 1 * u, Y - 17 * u, X + 1 * u, Y - 3 * u, X + 11 * u, Y - 10 * u, c); }
+    else if (n == "genre") for (int i = 0; i < 4; i++) box(x - dp(11) + i % 2 * dp(12), y - dp(11) + i / 2 * dp(12), dp(10), dp(10), dp(2), c);
     else if (n == "keys") { for (int r = 0; r < 2; r++) for (int k = 0; k < 4; k++) box(x - dp(13) + k * dp(7), y - dp(8) + r * dp(7), dp(5), dp(5), dp(1), c); box(x - dp(8), y + dp(6), dp(16), dp(4), dp(1), c); }
     else if (n == "live") { box(x - dp(14), y - dp(11), dp(28), dp(19), dp(3), c); box(x - dp(11), y - dp(8), dp(22), dp(13), dp(1), col(0x14171F)); box(x - dp(7), y + dp(11), dp(14), dp(3), dp(1), c); }
     else text(n, x, y - dp(1), 28, c, true, 1); }
@@ -585,7 +744,7 @@ struct Panel { vector<SetPage> pages; SDL_Color tint; std::function<void(int, in
 static int panel(Panel &P, vector<SetRow> &r, int &val, const string &note, int alpha = 255) {   // one frame: moves, draws; returns the row to carry out (r[it].go(val)) or -1
     const int px = dp(32), py = dp(80), pw = dp(270), rx = px + pw + dp(20), rw = W - rx - dp(32), ph = H - py - dp(52), pad = dp(28), tabs = py + dp(214); auto &pages = P.pages; int &page = P.page, &row = P.row; bool &right = P.right; const SDL_Color dark = col(0x24272F), tint = P.tint;
     r = pages[page].rows(); row = std::clamp(row, 0, (int)r.size() - 1); int fire = -1; val = 0;
-    if (!right) { if (act[UP] && page) page--, row = 0; else if (act[DOWN] && page + 1 < (int)pages.size()) page++, row = 0; else if (act[OK] || act[RIGHT]) right = true; r = pages[page].rows(); }
+    if (!right) { if (act[UP] && page) page--, row = 0; else if (act[DOWN] && page + 1 < (int)pages.size()) page++, row = 0; else if (act[OK] || act[RIGHT]) { r = pages[page].rows(); if (r.size() == 1 && r[0].opts.empty()) { row = 0; fire = 0; memset(act, 0, sizeof act); return fire; } right = true; } r = pages[page].rows(); }   // a page that is one button (Buttons) does it at once
     else { if (act[UP] && row) row--; if (act[DOWN] && row + 1 < (int)r.size()) row++; int n = r[row].opts.size();
         if (!n) { if (act[OK]) fire = row; else if (act[LEFT] && pages.size() > 1) right = false; }
         else if (act[LEFT]) { if (r[row].cur > 0) { fire = row; val = r[row].cur - 1; } else if (pages.size() > 1) right = false; } else if (act[RIGHT]) { if (r[row].cur + 1 < n) { fire = row; val = r[row].cur + 1; } } else if (act[OK]) { fire = row; val = (r[row].cur + 1) % n; } }
@@ -616,14 +775,15 @@ static int panel(Panel &P, vector<SetRow> &r, int &val, const string &note, int 
 static vector<std::pair<string, vector<string>>> padList(const string &pad) { vector<std::pair<string, vector<string>>> r; std::istringstream in(pad); string t, b; while (in >> t) { auto e = t.find('='); if (e == string::npos) continue; r.push_back({t.substr(0, e), {}}); std::istringstream l(t.substr(e + 1)); while (std::getline(l, b, ',')) r.back().second.push_back(b); } return r; }
 static string padText(const vector<std::pair<string, vector<string>>> &p) { string r; for (auto &f : p) { r += (r.empty() ? "" : " ") + f.first + "="; for (size_t i = 0; i < f.second.size(); i++) r += (i ? "," : "") + f.second[i]; } return r; }
 static const std::map<string, string> XBOX = {{"a", "A"}, {"b", "B"}, {"x", "X"}, {"y", "Y"}, {"lb", "LB"}, {"rb", "RB"}, {"lt", "LT"}, {"rt", "RT"}, {"start", "Menu"}, {"back", "View"}};   // those that can be chosen: the sticks' clicks open our own menu
-static string padFor(const System &s) {   // the owner's choice, or the usual one if there is none or it does not fit this console (any more)
-    auto i = prefs.find(string("pad:") + s.id); if (i == prefs.end()) return s.pad; auto usual = padList(s.pad), mine = padList(i->second); if (usual.size() != mine.size()) return s.pad;
-    for (size_t k = 0; k < usual.size(); k++) { if (usual[k].first != mine[k].first || usual[k].second.size() != mine[k].second.size()) return s.pad; for (size_t j = 0; j < usual[k].second.size(); j++) { auto &u = usual[k].second[j], &m = mine[k].second[j]; if (XBOX.count(u) ? !XBOX.count(m) : u != m) return s.pad; } } return i->second; }
+static string padKey(const System &s) { return !curGame.empty() && curGame.rfind(string(s.id) + "/", 0) == 0 ? "pad:" + curGame : string("pad:") + s.id; }   // this game's own buttons
+static string padFor(const System &s) {   // the owner's choice for this game, else for this console, or the usual one if there is none or it does not fit this console (any more)
+    auto i = prefs.find(padKey(s)); if (i == prefs.end()) i = prefs.find(string("pad:") + s.id); if (i == prefs.end()) return s.pad; auto usual = padList(s.pad), mine = padList(i->second); if (usual.size() != mine.size()) return s.pad;
+    for (size_t k = 0; k < usual.size(); k++) { if (usual[k].first != mine[k].first) return s.pad; const bool xb = std::all_of(usual[k].second.begin(), usual[k].second.end(), [](auto &u) { return XBOX.count(u) > 0; }); if (xb ? mine[k].second.empty() : usual[k].second.size() != mine[k].second.size()) return s.pad; for (size_t j = 0; j < mine[k].second.size(); j++) { auto &m = mine[k].second[j]; if (xb ? !XBOX.count(m) : usual[k].second[j] != m) return s.pad; } } return i->second; }   // a job may have more Xbox buttons than usual (Apollo 13: Capture on A and B)
 static void swapPad(const System &s, const string &was, const string &now) {   // the two buttons change places everywhere, so every job keeps a button
     auto p = padList(padFor(s)); for (auto &f : p) for (auto &b : f.second) b = b == was ? now : b == now ? was : b;
-    string t = padText(p); if (t == padText(padList(s.pad))) prefs.erase(string("pad:") + s.id); else prefs[string("pad:") + s.id] = t; savePrefs(); }
+    string t = padText(p); if (t == padText(padList(s.pad)) && !prefs.count(string("pad:") + s.id)) prefs.erase(padKey(s)); else prefs[padKey(s)] = t; savePrefs(); }   // kept for this game only
 static string jobName(const System &s, const string &fn) {   // what the console calls it
-    static const std::map<string, const char *> JOBS = {{"lcd", "START=Start / Game A"}};
+    static const std::map<string, const char *> JOBS = {{"lcd", "START=Start / Game A"}, {"lcdsim", "START=Start"}};
     auto i = JOBS.find(s.id); if (i != JOBS.end()) { string l = string(" ") + i->second, k = " " + fn + "="; size_t p = l.find(k); if (p != string::npos) { p += k.size(); size_t e = l.find('=', p); return l.substr(p, e == string::npos ? e : l.rfind(' ', e) - p); } }
     for (auto &f : padList(s.pad)) if (f.first == fn) for (auto &b : f.second) if (XBOX.count(b)) return b == "start" ? "Start" : b == "back" ? "Select" : "The game's " + XBOX.at(b) + " button";   // no name of its own: called after its usual button
     return fn; }
@@ -639,7 +799,8 @@ static void buttonsBox(const System &s) {   // the list; choose one, then press 
             string now = heldNow(); if (wait == 1 && now.empty()) wait = 2; else if (wait == 2 && !now.empty()) { if (now != was) { swapPad(s, was, now); changed = true; } wait = 3; } else if (wait == 3 && now.empty()) wait = 0;
             if (wait && wait < 3 && (SDL_GetTicks() > until || act[MENU] || tapped)) wait = 0; if (wait == 0) memset(act, 0, sizeof act), tapped = false;
         } else {
-            if (act[BACK] || act[MENU]) break; if (act[UP] && sel > 1) sel -= 2; if (act[DOWN] && sel + 2 < n) sel += 2; if (act[LEFT] && sel % 2) sel--; if (act[RIGHT] && sel % 2 == 0 && sel + 1 < n) sel++; if (act[OK]) go = sel; }
+            if (act[BACK] || act[MENU]) break; if (act[FIND] && padFor(s) != s.pad) { if (prefs.count(string("pad:") + s.id)) prefs[padKey(s)] = s.pad; else prefs.erase(padKey(s)); savePrefs(); changed = false; toast("Buttons are back to normal"); }   // X
+            if (act[UP] && sel > 1) sel -= 2; if (act[DOWN] && sel + 2 < n) sel += 2; if (act[LEFT] && sel % 2) sel--; if (act[RIGHT] && sel % 2 == 0 && sel + 1 < n) sel++; if (act[OK]) go = sel; }
         background(); box(x - 1, y - 1, w + 2, h + 2, dp(22), col(0x2A3140)); box(x, y, w, h, dp(22), col(0x121620)); text(string("Buttons  ·  ") + s.name, x + dp(28), y + dp(38), 24, col(0xF2F4F8), true, 0, w - dp(120));
         int cx = x + w - dp(62), cy = y + dp(18); box(cx, cy, dp(44), dp(40), dp(10), col(0x3A4356)); text("×", cx + dp(22), cy + dp(18), 26, col(0xFFFFFF), true, 1); if (!wait && in(cx, cy, dp(44), dp(40))) break;
         for (int i = 0; i < n; i++) {
@@ -647,14 +808,12 @@ static void buttonsBox(const System &s) {   // the list; choose one, then press 
             if (on) box(bx - dp(3), by - dp(3), bw + dp(6), bh + dp(6), dp(15), col(0xE8B923)); box(bx, by, bw, bh, dp(12), col(on ? 0x222C3E : 0x1A1F2B)); bool ask = on && (wait == 1 || wait == 2);
             text(jobName(s, map[rows[i]].first), bx + dp(18), by + bh / 2, 17, col(0xF2F4F8), true, 0, bw - dp(190)); text(ask ? "Press a button…" : now, bx + bw - dp(18), by + bh / 2, 17, col(0xE8B923), true, 2, dp(165));
             if (!wait && in(bx, by, bw, bh)) go = sel = i; }
-        text(wait ? "Press the button you want on the controller. The two change places." : "A = change   ·   B = done   ·   for every game of this console", W / 2, y + h - dp(30), 15, col(0x98A1B3), false, 1);
+        text(wait ? "Press the button you want on the controller. The two change places." : padFor(s) != s.pad ? (curGame.empty() ? "A = change   ·   X = back to normal   ·   B = done   ·   for every game of this console" : "A = change   ·   X = back to normal   ·   B = done   ·   only for this game") : (curGame.empty() ? "A = change   ·   B = done   ·   for every game of this console" : "A = change   ·   B = done   ·   only for this game"), W / 2, y + h - dp(30), 15, col(0x98A1B3), false, 1);
         if (go >= 0) { was = first(go); wait = 1; until = SDL_GetTicks() + 8000; } drawToast(); present(); trimTexts(); }
     if (changed) toast("Buttons saved"); memset(act, 0, sizeof act); tapped = false; }
 static vector<SetRow> buttonRows(const System &s, std::function<void()> used) {   // used: the game that is running takes them over
-    vector<SetRow> r; const bool own = padFor(s) != s.pad; string ja, jb; for (auto &f : padList(padFor(s))) for (auto &b : f.second) { if (b == "a") ja = f.first; if (b == "b") jb = f.first; } const bool ab = !ja.empty() && !jb.empty() && ja != jb;   // (on some consoles both do the same)
+    vector<SetRow> r;   // (Swap A and B and Back to normal are gone from here: X on the list puts them back to normal)
     r.push_back({"Change the buttons", "", "See what each one does and give it another.", {}, 0, [&s, used](int) { buttonsBox(s); used(); }, "keys"});
-    if (ab) r.push_back({"Swap A and B", "", "For a game that feels the wrong way round. Again to swap them back.", {}, 0, [&s, used](int) { swapPad(s, "a", "b"); used(); toast("A and B have changed places"); }, "AB"});
-    if (own) r.push_back({"Back to normal", "", "The buttons as they came.", {}, 0, [&s, used](int) { prefs.erase(string("pad:") + s.id); savePrefs(); used(); toast("Buttons are back to normal"); }, "reset"});
     return r; }
 
 static string settings(const System &s, const string &file, const string &name, const string &open = "");
@@ -662,11 +821,32 @@ static int genreRound = 0;   // goes up each time something about a game is chan
 static vector<SetRow> propRows(const System &s, const string &file, string &title);
 static string prop(const char *what, const System &s, const string &file);
 static string fileNote(const System &s, const string &file) { std::error_code e; double n = fs::file_size(file, e); char b[32] = ""; if (!e) snprintf(b, sizeof b, n < 1e6 ? "%.0f KB" : n < 1e9 ? "%.0f MB" : "%.1f GB", n < 1e6 ? std::max(1., n / 1e3) : n < 1e9 ? n / 1e6 : n / 1e9); return string(s.name) + "   ·   " + fs::path(file).filename().string() + (*b ? string("   ·   ") + b : ""); }
-static Tex coverOf(const System &s, const string &file, int w, int h) {   // the same picture as on the shelf, whole
-    string d = APP + "/assets/boxart-" + s.id, n = stem(file) + ".jpg"; if (Tex t = fs::exists(d + "/" + n) ? loadPic(d + "/" + n, w, h, dp(8), false) : Tex{}; t.t) return t;
-    std::error_code e; string k = titleKey(file); for (auto &f : fs::directory_iterator(d, e)) if (titleKey(f.path().filename().string()) == k) return loadPic(f.path().string(), w, h, dp(8), false);
-    return loadPic(APP + "/assets/consoles/" + s.id + ".png", w, h, 0, false); }
+static bool header(const string &tag, Uint32 color, const string &right, bool back);
+static bool wipBox(const System &s, const string &file) {   // assets/wip-lcd.txt: "trunnjmp=614,276,350,262" = an LCD game not playable yet, and where the screen is in its picture; its page instead of the game (assets/wip-lcd/<game>.png the handheld, <game>-screen.png its screen, <game>.txt what is known)
+    if (!isLcd(s)) return false; const string me = stem(file) + "="; SDL_Rect sr{}; bool wip = false; { std::ifstream f(APP + "/assets/wip-lcd.txt"); string l; while (std::getline(f, l)) if (!l.compare(0, me.size(), me)) { wip = true; sscanf(l.c_str() + me.size(), "%d,%d,%d,%d", &sr.x, &sr.y, &sr.w, &sr.h); } }
+    if (!wip) return false;
+    const string d = APP + "/assets/wip-lcd/" + stem(file); string name = stem(file); { auto n = listNames(s.id); if (auto k = n.find(name); k != n.end()) name = k->second; }
+    vector<string> notes; { std::ifstream f(d + ".txt"); string l; while (std::getline(f, l)) notes.push_back(l); }
+    int iw = 0, ih = 0; if (SDL_Surface *a = IMG_Load((d + ".png").c_str())) { iw = a->w; ih = a->h; SDL_FreeSurface(a); }
+    const int pw = (int)(W * .47f), ph = (int)(H * .7f), px = dp(30); Tex pic = loadPic(d + ".png", pw, ph, 0, false); const float k = iw ? (float)pic.w / iw : 1; const int py = (H - pic.h) / 2 + dp(20);
+    Tex scr = loadPic(d + "-screen.png", std::max(1, (int)lroundf(sr.w * k)), std::max(1, (int)lroundf(sr.h * k)), 0, true);
+    const int tx = px + pw + dp(30), tw = W - tx - dp(30), fs = 15; vector<string> lines;   // the notes, wrapped to the width
+    for (size_t i = 0; i < notes.size(); i++) { if (notes[i].empty()) { lines.push_back(""); continue; } std::istringstream ws(notes[i]); string wd, cur; while (ws >> wd) { string t = cur.empty() ? wd : cur + " " + wd; if (!cur.empty() && textW(t, dp(fs), false) > tw) { lines.push_back(cur); cur = wd; } else cur = t; } if (!cur.empty()) lines.push_back(cur); }
+    memset(act, 0, sizeof act); tapped = false; int scroll = 0, full = 0; for (auto &l : lines) full += l.empty() ? dp(10) : dp(21);   // the notes scroll with Up / Down when they do not fit
+    while (!quitApp) {
+        input(); runTest(); if (act[BACK] || act[DEL] || act[MENU] || act[OK] || tapped) break;
+        { const int room = H - dp(60) - (dp(112) + dp(68)), most = std::max(0, full - room); if (act[DOWN]) scroll = std::min(most, scroll + dp(105)); if (act[UP]) scroll = std::max(0, scroll - dp(105)); }
+        background(); if (header(s.tag, s.color, "Not playable yet", true)) break;
+        if (pic.t) { SDL_Rect r{px, py, pic.w, pic.h}; SDL_RenderCopy(ren, pic.t, nullptr, &r); }
+        if (scr.t) { SDL_Rect r{px + (int)lroundf(sr.x * k), py + (int)lroundf(sr.y * k), scr.w, scr.h}; SDL_RenderCopy(ren, scr.t, nullptr, &r); }   // the printed screen, no segments: there is no game to draw them yet
+        int y = dp(112); text(name, tx, y, 26, col(0xE8B923), true, 0, tw); y += dp(34); text("Not playable yet: no ROM of it is known", tx, y, 16, col(0xF2F4F8), true, 0, tw); y += dp(34);
+        { const int top = y; y -= scroll; for (auto &l : lines) { if (!l.empty() && y >= top - dp(4) && y < H - dp(60)) text(l, tx, y, fs, col(0xB8C0D0), false, 0, tw); y += l.empty() ? dp(10) : dp(21); } }
+        text(full > H - dp(60) - dp(180) ? "Up / Down = scroll      B = back" : "B = back", W / 2, H - dp(24), 15, col(0x8A93A6), false, 1); drawToast(); present(); trimTexts();
+    }
+    if (pic.t) SDL_DestroyTexture(pic.t); if (scr.t) SDL_DestroyTexture(scr.t); memset(act, 0, sizeof act); tapped = false; return true;
+}
 static void play(const System &s, const string &file) {
+    if (wipBox(s, file)) return;   // not playable yet: its page, never the core
     string base = fs::path(file).stem().string(), title = readable(fs::path(file).filename().string()); { auto n = listNames(s.id); auto k = n.find(base); if (k != n.end()) title = k->second; } if (string n = prop("name:", s, file); !n.empty()) title = n;
     string saves = DATA + "/saves/" + s.id, states = DATA + "/states/" + s.id; fs::create_directories(saves); fs::create_directories(states);
     if (!core::load(s, file)) { toast("Could not start " + title); return; }
@@ -677,88 +857,226 @@ static void play(const System &s, const string &file) {
         char *p = (char *)core::get_memory_data(RETRO_MEMORY_SAVE_RAM); size_t n = core::get_memory_size(RETRO_MEMORY_SAVE_RAM);
         if (p && n && (saved.size() != n || memcmp(saved.data(), p, n))) { saved.assign(p, p + n); if (!writeFile(sramFile, p, n)) toast("Could not write the save file"); }
     };
-    int slot = 1, frames = 0, shown = 0, late = 0, total = 0; float fps = 0; double owed = 0, worst = 0; bool menu = false, done = false, bothWas = false, paused = false;
-    int look = lookOf(s, file), size = sizeOf(s, file), picking = 0;   // picking: the picture strip is open, 1 = on Picture, 2 = on Size
-    auto statePath = [&] { return states + "/" + base + ".state" + std::to_string(slot); };
+    int frames = 0, shown = 0, late = 0, total = 0; float fps = 0; double owed = 0, worst = 0; bool done = false, bothWas = false, paused = false;
+    int look = lookOf(s, file), size = sizeOf(s, file);
+    const string slot1 = states + "/" + base + ".state1"; int count = 0; Uint32 countAt = 0; string countWhat;   // count: the 3-2-1 before a loaded save plays (B skips it)
+    auto quickSave = [&] { size_t n = core::serialize_size(); vector<char> b(n); bool ok = n && core::serialize(b.data(), n) && writeFile(slot1, b.data(), n); toast(ok ? "Quick saved" : "Could not save"); };   // Quick save: always the one quick slot (state1), never named on screen
+    auto loadState = [&](int sl, const string &what) {   // loads, then holds the game still for 3-2-1
+        auto b = readFile(states + "/" + base + ".state" + std::to_string(sl)); if (b.empty()) { toast(what == "quick save" ? "No quick save yet" : "Nothing saved in slot " + std::to_string(sl) + " yet"); return false; }
+        bool ok = core::unserialize(b.data(), b.size()); if (!ok) { toast("Could not load that save"); return false; }
+        count = 3; countAt = SDL_GetTicks(); countWhat = what; paused = true; core::ignoreHeld(); for (int i = 0; i < 4; i++) core::step(); if (core::dev) SDL_PauseAudioDevice(core::dev, 1); return true; };   // one frame, nothing held: the loaded moment shows behind the 3-2-1
     Uint32 fpsAt = SDL_GetTicks(); Uint64 last = SDL_GetPerformanceCounter(); const double freq = SDL_GetPerformanceFrequency(); core::volume = pref("volume", 100);
-    bool canSave = true;   // asked once each time the menu opens
-    // the menu (Xbox button): the same panel as Settings, over the game
-    Panel P; Tex art; vector<SetRow> rows;
-    auto savedAt = [&] { struct stat st; if (stat(statePath().c_str(), &st)) return string("empty"); char b[64]; tm t = *localtime(&st.st_mtime); strftime(b, sizeof b, "saved %b %e, %l:%M %p", &t); string r; for (char *c = b; *c; c++) if (*c != ' ' || r.empty() || r.back() != ' ') r += *c; return r; };
-    auto openMenu = [&] {
-        if (!art.t) art = coverOf(s, file, dp(230), dp(186));
-        P = Panel{{}, tintOf(s), [&](int x, int y, int w) { put(art, x + w / 2, y + dp(107)); }}; P.right = true;
-        P.pages.push_back({"Game", [&] { vector<SetRow> r; r.push_back({"Resume", "", "Back to the game.", {}, 0, [&](int) { menu = false; }, "play"});
-            r.push_back({"Reset game", "", "Starts it again from the beginning.", {}, 0, [&](int) { core::reset(); menu = false; }, "reset"});
-            r.push_back({"Quit to menu", "", "Closes the game.", {}, 0, [&](int) { done = true; }, "×", true}); return r; }});
-        if (canSave) P.pages.push_back({"Saves", [&] { bool none = !fs::exists(statePath()); string n = std::to_string(slot); return vector<SetRow>{
-            {"Save slot", savedAt(), "Three places to save, for this game.", {"Slot 1", "Slot 2", "Slot 3"}, slot - 1, [&](int v) { slot = v + 1; }},
-            {"Save state", "", none ? "Keeps this exact moment in slot " + n + "." : "Keeps this exact moment in slot " + n + ", in place of the old one.", {}, 0, [&](int) { size_t n = core::serialize_size(); vector<char> b(n); bool ok = n && core::serialize(b.data(), n) && writeFile(statePath(), b.data(), n); toast(ok ? "Saved to slot " + std::to_string(slot) : "Could not save"); menu = false; }, "save"},
-            {"Load state", "", none ? "Nothing saved in slot " + n + " yet." : "Goes back to the moment saved in slot " + n + ".", {}, 0, [&](int) { auto b = readFile(statePath()); if (b.empty()) { toast("Nothing saved in slot " + std::to_string(slot) + " yet"); return; } bool ok = core::unserialize(b.data(), b.size()); toast(ok ? "Loaded slot " + std::to_string(slot) : "Could not load that save"); menu = false; }, "load"}}; }});
-        P.pages.push_back({"Buttons", [&] { return buttonRows(s, [&] { core::bind(padFor(s).c_str()); core::ignoreHeld(); }); }});
-        P.pages.push_back({"Properties", [&] { return propRows(s, file, title); }});
-        P.pages.push_back({"Picture", [&] { return vector<SetRow>{
-            {"See it live", "", "Change the picture and the size while you look at the game.", {}, 0, [&](int) { picking = 1; }, "live"},
-            {"Picture", "only in this game", "How the picture looks.", LOOKS, look, [&](int v) { look = v; setPref(lookKey(s, file), v); }},
-            {"Size", "only in this game", "Large and Zoom fill more of the screen but cut off the edges. Stretched fills it all.", SIZES, size, [&](int v) { size = v; setSize(s, file, v); }},
-            {"Show FPS", "for every console", "Pictures per second, in the corner while you play.", {"Off", "On"}, pref("fps", 0) ? 1 : 0, [](int v) { setPref("fps", v); }}}; }});
-        P.pages.push_back({"Sound", [&] { return vector<SetRow>{{"Volume", "for every console", "How loud the games are.", {"Off", "20%", "40%", "60%", "80%", "100%"}, std::clamp(pref("volume", 100) / 20, 0, 5), [](int v) { setPref("volume", v * 20); core::volume = v * 20; }}}; }});
-    };
+    // LCD games have no pause menu: LT (or the Xbox button, a stick pressed in, View + Menu together, Esc) opens the Quick Menu, RT (or Tab) the RT Menu
+    // How to Play (Tiger LCD games): RT pauses the game and shows assets/howto-lcd/<game>.txt (first line the title, a blank line a new paragraph, "- " a bullet, "Heading:" a small heading); a small tag at the top says so
+    bool howto = false, rtWas = true, ltOpen = false, ltWas = true; int howScroll = 0, ltRow = 0;   // ltOpen: the LT Save / Load menu (LCD games)
+    bool rtOpen = false, sndOpen = false; int rtRow = 0, sndRow = 0;   // rtOpen: the RT Menu (every LCD game): How to Play, Button Setup, Sound; sndOpen: its Sound panel
+    struct HowLine { int kind; string t; }; vector<HowLine> how;   // kind 0 title, 1 text, 2 bullet, 3 heading, 4 gap
+    auto howLoad = [&] { how.clear(); std::ifstream f(isLcdSim(s) ? lcdsimFile(fs::path(file).stem().string(), "howto.txt") : APP + "/assets/howto-lcd/" + fs::path(file).stem().string() + ".txt"); string l; bool first = true;
+        while (std::getline(f, l)) { while (!l.empty() && (l.back() == '\r' || l.back() == ' ' || l.back() == '\t')) l.pop_back(); size_t a = l.find_first_not_of(" \t"); l = a == string::npos ? "" : l.substr(a);
+            if (first) { if (!l.empty()) { how.push_back({0, l}); first = false; } continue; }
+            if (l.empty()) { if (how.back().kind != 4) how.push_back({4, ""}); continue; }
+            if (l.rfind("- ", 0) == 0) how.push_back({2, l.substr(2)}); else if (l.back() == ':') how.push_back({3, l}); else if (how.back().kind == 1) how.back().t += " " + l; else how.push_back({1, l}); } };   // the lines of one paragraph run on
+    auto ltHit = [&] { bool now = false; for (int p = 0; p < std::max(1, (int)pads.size()); p++) now |= axis(p, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000; bool hit = now && !ltWas; ltWas = now; return hit; };
+    auto rtHit = [&] { bool now = false; for (int p = 0; p < std::max(1, (int)pads.size()); p++) now |= axis(p, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000; bool hit = (now && !rtWas) || act[RTKEY]; rtWas = now; return hit; };   // (Tab on a keyboard: Windows' own addition)
+    auto howWrap = [&](const string &t, int px, int maxW) { vector<string> out; std::istringstream in(t); string w, line; while (in >> w) { string n = line.empty() ? w : line + " " + w; if (!line.empty() && textW(n, px, false) > maxW) { out.push_back(line); line = w; } else line = n; } if (!line.empty()) out.push_back(line); return out; };
+    auto howDraw = [&] {
+        shade(205); const int pw = std::min(W - dp(60), dp(900)), ph = H - dp(70), x = (W - pw) / 2, y = dp(35), pad = dp(40), top = y + dp(106), bot = y + ph - dp(54), bw = pw - 2 * pad; const bool none = how.size() <= 1;
+        box(x, y, pw, ph, dp(22), col(0x0B0D12, 240));
+        text("How to Play", x + pad, y + dp(34), 14, col(0xE8B923), true); text("Paused", x + pw - pad, y + dp(34), 14, col(0x8A93A6), false, 2);
+        text(!how.empty() ? how[0].t : title, x + pad, y + dp(68), 26, col(0xFFFFFF), true, 0, bw);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(ren, 0x2A, 0x31, 0x40, 255); SDL_Rect sep{x + pad, y + dp(94), bw, std::max(1, dp(1))}; SDL_RenderFillRect(ren, &sep);
+        struct Row { int kind; string t; int h; }; vector<Row> rows; if (none) rows.push_back({1, "How-to-play coming soon.", dp(30)});
+        for (auto &h : how) { if (h.kind == 0) continue; if (h.kind == 4) { rows.push_back({4, "", dp(12)}); continue; } if (h.kind == 3) { rows.push_back({3, h.t, dp(32)}); continue; }
+            auto ls = howWrap(h.t, dp(17), h.kind == 2 ? bw - dp(26) : bw - dp(10)); for (size_t i = 0; i < ls.size(); i++) rows.push_back({h.kind == 2 && i ? 5 : h.kind, ls[i], dp(27)}); }   // 5: a bullet's next line
+        int total = 0; for (auto &r : rows) total += r.h; const int view = bot - top, maxScroll = std::max(0, total - view); howScroll = std::clamp(howScroll, 0, maxScroll);
+        SDL_Rect clip{x, top, pw, view}; SDL_RenderSetClipRect(ren, &clip); int cy = top - howScroll;
+        for (auto &r : rows) { const int mid = cy + r.h / 2; if (cy + r.h > top && cy < bot) {
+                if (r.kind == 3) text(r.t, x + pad, mid + dp(3), 15, col(0xE8B923), true);
+                else if (r.kind == 2 || r.kind == 5) { if (r.kind == 2) box(x + pad + dp(4), mid - dp(4), dp(8), dp(8), dp(4), col(0xE8B923)); text(r.t, x + pad + dp(26), mid, 17, col(0xE6E9EF)); }
+                else if (r.kind == 1) text(r.t, none ? W / 2 : x + pad, mid, 17, col(0xE6E9EF), false, none ? 1 : 0); }
+            cy += r.h; }
+        SDL_RenderSetClipRect(ren, nullptr);
+        if (maxScroll > 0) { const int kh = std::max(dp(30), view * view / total), ky = top + (view - kh) * howScroll / maxScroll; box(x + pw - dp(20), top, dp(6), view, dp(3), col(0x2A3140)); box(x + pw - dp(20), ky, dp(6), kh, dp(3), col(0xE8B923)); }
+        text(maxScroll > 0 ? "Up / Down = scroll   ·   RT or B = back to the game" : "RT or B = back to the game", W / 2, y + ph - dp(26), 14, col(0xB8C0D0), false, 1); };
+    auto cornerTag = [&](const string &key, const string &label, bool right) {   // a small tag in a top corner, beside the game; above it when there is no room beside (no corner buttons show while playing)
+        const int bw = textW(key, dp(12), true) + dp(12), tw = textW(label, dp(13), false), w = bw + tw + dp(22), h = dp(26); const SDL_Rect a = core::area; int x = right ? W - w - dp(14) : dp(14), y = dp(12);
+        if ((right ? a.x + a.w > W - w - dp(24) : a.x < w + dp(24)) && a.y >= h + dp(16)) { x = right ? a.x + a.w - w : a.x; y = (a.y - h) / 2; }
+        box(x, y, w, h, dp(9), col(0x0B0D12, 160)); box(x + dp(4), y + dp(4), bw, h - dp(8), dp(6), col(0xE8B923, 220)); text(key, x + dp(4) + bw / 2, y + h / 2, 12, col(0x0B0D12), true, 1); text(label, x + dp(4) + bw + dp(8), y + h / 2, 13, col(0xE6E9EF, 210)); };
+    auto ltDraw = [&] {   // the LT menu: a title, then Resume, Quick Save, Quick Load, Reset, Exit (in red) (the owner wants nothing else on it); the only in-game menu of LCD games
+        shade(150); const int pw = dp(380), rh = dp(58), ph = dp(70) + 5 * rh + dp(14), x = (W - pw) / 2, y = (H - ph) / 2; box(x, y, pw, ph, dp(20), col(0x0B0D12, 240));
+        text("Quick Menu", W / 2, y + dp(36), 20, col(0xFFFFFF), true, 1);
+        static const char *ROWS[5] = {"Resume", "Quick Save", "Quick Load", "Reset", "Exit"};
+        for (int i = 0; i < 5; i++) { const int ry = y + dp(64) + i * rh, bh = rh - dp(8); const bool on = ltRow == i, red = i == 4; box(x + dp(16), ry, pw - dp(32), bh, dp(12), col(on ? (red ? 0xB3261E : 0x2F62D8) : 0x171C27));   // Exit: red, as Quit to menu
+            text(ROWS[i], W / 2, ry + bh / 2, 18, col(red && !on ? 0xFF8A80 : 0xFFFFFF), on, 1); } };
+    auto soundRows = [&] { return vector<SetRow>{{"Volume", "for every console", "How loud the games are.", {"Off", "20%", "40%", "60%", "80%", "100%"}, std::clamp(pref("volume", 100) / 20, 0, 5), [](int v) { setPref("volume", v * 20); core::volume = v * 20; }}}; };   // the pause menu's Sound page, and the RT Menu's Sound
+    auto rtDraw = [&] {   // the RT menu (LCD games): a title, then How to Play, Button Setup, Sound (as the LT menu: nothing else on it)
+        shade(150); const int pw = dp(380), rh = dp(58), ph = dp(70) + 3 * rh + dp(14), x = (W - pw) / 2, y = (H - ph) / 2; box(x, y, pw, ph, dp(20), col(0x0B0D12, 240));
+        text("RT Menu", W / 2, y + dp(36), 20, col(0xFFFFFF), true, 1);
+        static const char *ROWS[3] = {"How to Play", "Button Setup", "Sound"};
+        for (int i = 0; i < 3; i++) { const int ry = y + dp(64) + i * rh, bh = rh - dp(8); const bool on = rtRow == i; box(x + dp(16), ry, pw - dp(32), bh, dp(12), col(on ? 0x2F62D8 : 0x171C27));
+            text(ROWS[i], W / 2, ry + bh / 2, 18, col(0xFFFFFF), on, 1); } };
+    auto sndDraw = [&] {   // the RT Menu's Sound: the pause menu's Sound rows, Left / Right change them
+        auto r = soundRows(); shade(150); const int pw = dp(480), rh = dp(62), ph = dp(70) + (int)r.size() * rh + dp(56), x = (W - pw) / 2, y = (H - ph) / 2; box(x, y, pw, ph, dp(20), col(0x0B0D12, 240));
+        text("Sound", W / 2, y + dp(36), 20, col(0xFFFFFF), true, 1);
+        for (int i = 0; i < (int)r.size(); i++) { const int ry = y + dp(64) + i * rh, bh = rh - dp(8); const bool on = sndRow == i; box(x + dp(16), ry, pw - dp(32), bh, dp(12), col(on ? 0x2F62D8 : 0x171C27));
+            text(r[i].label, x + dp(36), ry + bh / 2, 18, col(0xFFFFFF), on); const string v = r[i].opts.empty() ? "" : r[i].opts[std::clamp(r[i].cur, 0, (int)r[i].opts.size() - 1)];
+            text(string("\u2039  ") + v + "  \u203A", x + pw - dp(36), ry + bh / 2, 18, col(0xE8B923), true, 2); }
+        text("Left / Right = change   \u00B7   B = back", W / 2, y + ph - dp(26), 14, col(0xB8C0D0), false, 1); };
+    // Button Setup (RT Menu): this game's handheld buttons one at a time, its light pulsing; the D-pad stays as it is, each other job gets the Xbox button pressed for it; then A saves, B leaves it as it was
+    struct WizStep { vector<string> keys; string job; int dir; unsigned mask; };   // keys: the core buttons of one handheld button (Blades of Steel: B, L and R are its one Shoot button); dir 1-4 = Up Down Left Right
+    struct Wiz { bool on = false, sum = false, wasAny = true; vector<WizStep> st; size_t at = 0; vector<std::pair<string, vector<string>>> map, dirs; std::map<string, size_t> setAt; std::map<string, string> jobs; std::set<string> lost; string held, flash, before; Uint32 heldAt = 0, flashAt = 0; } wz;   // lost: jobs left with no button
+    static const char *DIRN[4] = {"Up", "Down", "Left", "Right"}, *DIRK[4] = {"UP", "DOWN", "LEFT", "RIGHT"}, *DIRP[4] = {"dpup", "dpdown", "dpleft", "dpright"};
+    static const string DIRS0 = "UP=dpup DOWN=dpdown LEFT=dpleft RIGHT=dpright";   // the directions as they come: the D-pad
+    auto isDirKey = [](const string &k) { return k == "UP" || k == "DOWN" || k == "LEFT" || k == "RIGHT"; };
+    auto ownDp = [&](const string &k) { for (int i = 0; i < 4; i++) if (k == DIRK[i]) return string(DIRP[i]); return string(); };
+    auto btnName = [&](const string &b) -> string { for (int i = 0; i < 4; i++) if (b == DIRP[i]) return string("D-pad ") + DIRN[i]; return XBOX.count(b) ? XBOX.at(b) : b; };
+    auto wizFlash = [&](const string &m) { wz.flash = m; wz.flashAt = SDL_GetTicks(); };
+    auto wizVal = [&](const string &k) -> vector<string> * { for (auto &f : wz.map) if (f.first == k) return &f.second; for (auto &f : wz.dirs) if (f.first == k) return &f.second; return nullptr; };
+    auto wizJob = [&](const string &k) { if (wz.setAt.count(k)) return wz.st[wz.setAt[k]].job; auto j = wz.jobs.find(k); return j != wz.jobs.end() ? j->second : isDirKey(k) ? k : jobName(s, k); };
+    auto wizStart = [&] {
+        wz = Wiz{}; wz.on = true; wz.before = padFor(s); wz.map = padList(wz.before); const string stem = fs::path(file).stem().string();
+        wz.dirs = padList(DIRS0); if (auto d = prefs.find("dirs:" + curGame); d != prefs.end()) for (auto &f : padList(d->second)) for (auto &x : wz.dirs) if (x.first == f.first && !f.second.empty()) x.second = f.second;
+        static const std::map<string, unsigned> RID = {{"B", 0}, {"Y", 1}, {"SELECT", 2}, {"START", 3}, {"UP", 4}, {"DOWN", 5}, {"LEFT", 6}, {"RIGHT", 7}, {"A", 8}, {"X", 9}, {"L", 10}, {"R", 11}, {"L2", 12}, {"R2", 13}};
+        static const std::map<string, string> LID = {{"up", "UP"}, {"down", "DOWN"}, {"left", "LEFT"}, {"right", "RIGHT"}, {"a", "A"}, {"b", "B"}, {"x", "X"}, {"y", "Y"}, {"l", "L"}, {"r", "R"}, {"l2", "L2"}, {"r2", "R2"}, {"start", "START"}, {"select", "SELECT"}};
+        static const char *ORDER[] = {"UP", "DOWN", "LEFT", "RIGHT", "B", "A", "Y", "X", "L", "R", "L2", "R2", "START", "SELECT"};
+        std::map<string, string> spot;   // wz.jobs: assets/jobs-lcd.txt (made from LCD.emu's own tables), spot: where each light is in the picture (assets/handheld-buttons.txt)
+        { auto f = assetFile("jobs-lcd.txt"); string l, me = stem + "="; while (std::getline(f, l)) if (!l.compare(0, me.size(), me)) { std::istringstream i(l.substr(me.size())); string t; while (std::getline(i, t, '|')) if (auto c = t.find(':'); c != string::npos) wz.jobs[t.substr(0, c)] = t.substr(c + 1); } }
+        { auto f = assetFile("handheld-buttons.txt"); string l, me = stem + ":"; while (std::getline(f, l)) if (!l.compare(0, me.size(), me)) { auto e = l.find('='); if (e == string::npos) continue; auto k = LID.find(l.substr(me.size(), e - me.size())); int a, b, c, d; if (k != LID.end() && sscanf(l.c_str() + e + 1, "%d,%d,%d,%d", &a, &b, &c, &d) == 4) spot[k->second] = std::to_string(a) + "," + std::to_string(b) + "," + std::to_string(c) + "," + std::to_string(d); } }
+        auto sysJob = [](const string &k, const string &n) { if (k == "START" || k == "SELECT") return true; for (const char *w : {"Pause", "Select", "Start", "Sound", "Time", "Game A", "Game B", "Power", "Mode", "Alarm", "Set"}) if (n.find(w) != string::npos) return true; return false; };
+        vector<WizStep> all; std::map<string, size_t> grp;
+        for (const char *kc : ORDER) { const string k = kc; const int dir = k == "UP" ? 1 : k == "DOWN" ? 2 : k == "LEFT" ? 3 : k == "RIGHT" ? 4 : 0;
+            if (spot.empty() ? !wz.jobs.count(k) : !spot.count(k)) continue; if (!wizVal(k)) continue;   // only this game's buttons: its lights, or without a picture what it uses
+            const string job = wz.jobs.count(k) ? wz.jobs[k] : dir ? string(DIRN[dir - 1]) : jobName(s, k), g = dir ? k : spot.empty() ? "job:" + job : spot[k];
+            if (auto i = grp.find(g); i != grp.end()) { all[i->second].keys.push_back(k); all[i->second].mask |= 1u << RID.at(k); continue; }
+            grp[g] = all.size(); all.push_back({{k}, job, dir, 1u << RID.at(k)}); }
+        for (int pass = 0; pass < 3; pass++) for (auto &t : all) if ((pass == 0) == (t.dir > 0) && (pass < 2 ? pass == 0 || !sysJob(t.keys[0], t.job) : !t.dir && sysJob(t.keys[0], t.job))) wz.st.push_back(t);   // the directions, then the game's actions, then Start, Pause, Time and the like
+        if (wz.st.empty()) { wz.on = false; toast("This game has no buttons to set"); } };
+    auto wizEnd = [&](bool save) {
+        if (save) { const string t = padText(wz.map), dt = padText(wz.dirs); if (t == padText(padList(s.pad)) && !prefs.count(string("pad:") + s.id)) prefs.erase(padKey(s)); else prefs[padKey(s)] = t;   // as the Buttons page keeps them: for this game only
+            if (padFor(s) != t) { prefs[padKey(s)] = wz.before; if (wz.before == s.pad) prefs.erase(padKey(s)); toast("Could not use those buttons"); }
+            else { if (dt == DIRS0) prefs.erase("dirs:" + curGame); else prefs["dirs:" + curGame] = dt; toast("Buttons saved"); }   // the directions: their own pref, so the 12 of pad: stay as padFor wants them
+            savePrefs(); core::bind(padFor(s).c_str()); auto d = prefs.find("dirs:" + curGame); core::bindDirs(d != prefs.end() ? d->second : ""); }
+        else toast("Buttons left as they were");
+        wz.on = false; core::hhWiz = false; core::ignoreHeld(); memset(act, 0, sizeof act); };
+    auto wizAssign = [&](const WizStep &t, const string &X) {   // X goes to this job; who had X gets this job's old button (a swap) when it can take it
+        string old; if (auto *v = wizVal(t.keys[0])) if (!v->empty()) old = (*v)[0];
+        const bool canSwap = !old.empty() && old != X && XBOX.count(old) && old != "lt" && old != "rt";   // an Xbox button: any job can take it (a D-pad direction only a direction)
+        for (auto &k : t.keys) if (auto *v = wizVal(k)) *v = {X};
+        auto later = [&](const string &k) { for (size_t i = wz.at + 1; i < wz.st.size(); i++) for (auto &q : wz.st[i].keys) if (q == k) return true; return false; };
+        string note;
+        auto fix = [&](std::pair<string, vector<string>> &f) {
+            if (std::find(t.keys.begin(), t.keys.end(), f.first) != t.keys.end()) return; auto it = std::find(f.second.begin(), f.second.end(), X); if (it == f.second.end()) return;
+            const bool earlier = wz.setAt.count(f.first) > 0, job = earlier || later(f.first) || wz.jobs.count(f.first); const string who = wizJob(f.first);
+            if (isDirKey(f.first)) { if (canSwap && std::find(f.second.begin(), f.second.end(), old) == f.second.end()) *it = old; else if (f.second.size() > 1) f.second.erase(it); else f.second = {ownDp(f.first)};
+                if (job && note.empty()) note = who + " is now on " + btnName(f.second[0]); return; }   // a direction always keeps one: the swap, else its own D-pad direction
+            if (canSwap) { if (std::find(f.second.begin(), f.second.end(), old) != f.second.end()) f.second.erase(it); else *it = old; wz.lost.erase(f.first); if (earlier && note.empty()) note = "Swapped: " + who + " is now on " + btnName(old); return; }
+            if (f.second.size() > 1) { f.second.erase(it); return; }
+            if (t.dir || earlier) { f.second = {"rt"}; if (job) { wz.lost.insert(f.first); if (note.empty()) note = who + " has no button now"; } return; }   // a direction must not press a job too; RT never reaches an LCD game, so: no button
+            if (!job) { f.second = {"rt"}; return; }   // a button with nothing to do in this game: out of the way
+            if (!later(f.first) && note.empty()) note = "Also used for " + who; };   // (a job still to come shares X until its turn)
+        for (auto &f : wz.map) fix(f); for (auto &f : wz.dirs) fix(f);
+        for (auto &k : t.keys) { wz.setAt[k] = wz.at; wz.lost.erase(k); } if (!note.empty()) wizFlash(note); };
+    auto wizHeld = [&]() -> string {   // what is held now: an Xbox button by its pad name, "lt" / "rt", or a direction (D-pad or left stick)
+        const int T = 14000; for (int p = 0; p < std::max(1, (int)pads.size()); p++) {
+            for (const char *n : {"a", "b", "x", "y", "lb", "rb", "start", "back"}) if (btn(p, SDL_GameControllerGetButtonFromString(!strcmp(n, "lb") ? "leftshoulder" : !strcmp(n, "rb") ? "rightshoulder" : n))) return n;
+            if (axis(p, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) return "lt"; if (axis(p, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) return "rt";
+            if (btn(p, SDL_CONTROLLER_BUTTON_DPAD_UP) || axis(p, 1) < -T) return "up"; if (btn(p, SDL_CONTROLLER_BUTTON_DPAD_DOWN) || axis(p, 1) > T) return "down";
+            if (btn(p, SDL_CONTROLLER_BUTTON_DPAD_LEFT) || axis(p, 0) < -T) return "left"; if (btn(p, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || axis(p, 0) > T) return "right"; }
+        return ""; };
+    auto wizPress = [&](const string &h) {   // a press let go: the answer for the button being set
+        const WizStep &t = wz.st[wz.at]; const bool isDir = h == "up" || h == "down" || h == "left" || h == "right";
+        if (h == "lt" || h == "rt") { wizFlash("LT and RT are kept for the menus"); return; }
+        if (t.dir && isDir) { static const char *D[4] = {"up", "down", "left", "right"}; if (h != D[t.dir - 1]) { wizFlash(string("Press ") + DIRN[t.dir - 1] + " to keep it on the D-pad, or a button"); return; }
+            if (auto *v = wizVal(t.keys[0])) *v = {ownDp(t.keys[0])}; wz.setAt[t.keys[0]] = wz.at; wizFlash(string(DIRN[t.dir - 1]) + " stays on the D-pad"); }
+        else if (isDir) { wizFlash("The D-pad only moves: press a button for this"); return; }
+        else wizAssign(t, h);
+        if (++wz.at >= wz.st.size()) { wz.sum = true; core::hhWiz = false; memset(act, 0, sizeof act); } };
+    auto wizFrame = [&] {   // each press counts when it is let go; B held for a moment cancels
+        if (wz.sum) { if (act[OK]) wizEnd(true); else if (act[BACK]) wizEnd(false); return; }
+        const string now = wizHeld(); const Uint32 t = SDL_GetTicks();
+        if (wz.wasAny) { if (now.empty()) wz.wasAny = false; }
+        else if (wz.held.empty()) { if (!now.empty()) { wz.held = now; wz.heldAt = t; } }
+        else if (wz.held == "b" && now == "b") { if (t - wz.heldAt >= 800) { wz.held.clear(); wizEnd(false); return; } }
+        else if (now != wz.held) { const string h = wz.held; wz.held.clear(); wz.wasAny = !now.empty(); wizPress(h); }
+        if (wz.on && !wz.sum) { core::hhWiz = true; core::hhWizMask = wz.st[wz.at].mask; core::hhAlpha = .3f + .7f * (.5f + .5f * sinf(t * 6.2831853f / 1000.f)); } };
+    auto wizNowK = [&](const string &k) { string r; if (auto *v = wizVal(k)) for (auto &b : *v) if (b != "lt" && b != "rt") r += (r.empty() ? "" : " or ") + btnName(b); return r; };   // "" = no button
+    auto wizDraw = [&] {
+        const Uint32 t = SDL_GetTicks(); const bool fl = !wz.flash.empty() && t - wz.flashAt < 1600;
+        if (wz.sum) {   // the new layout, A keeps it; jobs left with no button in red
+            vector<std::pair<string, string>> rows; for (auto &q : wz.st) rows.push_back({q.job + (q.dir && q.job != DIRN[q.dir - 1] ? string(" (") + DIRN[q.dir - 1] + ")" : ""), wizNowK(q.keys[0])});
+            for (auto &k : wz.lost) if (!wz.setAt.count(k)) rows.push_back({wizJob(k), wizNowK(k)});
+            shade(170); const int n = rows.size(), rh = dp(36), pw = dp(620), ph = dp(112) + n * rh + dp(56), x = (W - pw) / 2, y = std::max(dp(10), (H - ph) / 2); box(x, y, pw, ph, dp(20), col(0x0B0D12, 240));
+            text("Button Setup", x + dp(32), y + dp(36), 20, col(0xFFFFFF), true); text(title, x + pw - dp(32), y + dp(36), 15, col(0x8A93A6), false, 2, pw / 2);
+            text("The new buttons for this game", x + dp(32), y + dp(72), 15, col(0xE8B923), true);
+            for (int i = 0; i < n; i++) { const int ry = y + dp(96) + i * rh; const bool none = rows[i].second.empty(); box(x + dp(16), ry, pw - dp(32), rh - dp(4), dp(8), col(i % 2 ? 0x121620 : 0x171C27));
+                text(rows[i].first, x + dp(32), ry + rh / 2 - dp(2), 16, col(0xE6E9EF), false, 0, pw / 2); text(none ? "no button" : rows[i].second, x + pw - dp(32), ry + rh / 2 - dp(2), 16, col(none ? 0xFF6B6B : rows[i].second.rfind("D-pad", 0) == 0 ? 0x8A93A6 : 0xE8B923), true, 2); }
+            if (fl) text(wz.flash, W / 2, y + ph - dp(52), 14, col(0xE8B923), false, 1);
+            text("A = save   \u00B7   B = leave them as they were", W / 2, y + ph - dp(26), 14, col(0xB8C0D0), false, 1); return; }
+        const WizStep &s0 = wz.st[wz.at]; const int pw = std::min(W - dp(40), dp(700)), ph = dp(92), x = (W - pw) / 2, y = dp(14); box(x, y, pw, ph, dp(18), col(0x0B0D12, 235));
+        const string now = wizNowK(s0.keys[0]);
+        text("Press a button for: " + s0.job + (s0.dir && s0.job != DIRN[s0.dir - 1] ? string(" (") + DIRN[s0.dir - 1] + ")" : ""), x + dp(26), y + dp(30), 20, col(0xFFFFFF), true, 0, pw - dp(150));
+        text(std::to_string(wz.at + 1) + " of " + std::to_string(wz.st.size()), x + pw - dp(26), y + dp(30), 15, col(0x8A93A6), true, 2);
+        text(fl ? wz.flash : "Now on " + (now.empty() ? string("no button") : now) + (s0.dir ? string("   \u00B7   ") + DIRN[s0.dir - 1] + " keeps the D-pad" : "") + "   \u00B7   hold B to cancel", x + dp(26), y + dp(66), 15, col(fl ? 0xE8B923 : 0x98A1B3), fl, 0, pw - dp(52)); };
+    auto countDraw = [&] { shade(150); text("Loading " + countWhat + " in", W / 2, H / 2 - dp(80), 26, col(0xF2F4F8), true, 1); text(std::to_string(count) + "…", W / 2, H / 2 + dp(6), 96, col(0xE8B923), true, 1); text("B = play now", W / 2, H / 2 + dp(96), 15, col(0xB8C0D0), false, 1); };
     double runMs = 0, runMax = 0; int runs = 0; auto timed = [&] { Uint64 a = SDL_GetPerformanceCounter(); core::step(); double m = (SDL_GetPerformanceCounter() - a) * 1000 / freq; if (++runs > 60) { runMs += m; runMax = std::max(runMax, m); } };
     while (!done && !quitApp && !core::ended) {
         input(); runTest(); if (letGo) { letGo = false; core::ignoreHeld(); }
         bool both = false; for (int p = 0; p < std::max(1, (int)pads.size()); p++) both |= btn(p, SDL_CONTROLLER_BUTTON_BACK) && btn(p, SDL_CONTROLLER_BUTTON_START);
-        bool open = act[MENU] || (both && !bothWas); bothWas = both;   // Xbox button, a stick pressed in, View + Menu together, or Esc
-        if (!menu && open) { menu = paused = true; canSave = core::serialize_size() > 0; core::ignoreHeld(); openMenu(); memset(act, 0, sizeof act); tapped = false; keepSram(); if (core::dev) SDL_PauseAudioDevice(core::dev, 1); }
-        else if (picking && (open || act[BACK] || act[OK])) { picking = 0; memset(act, 0, sizeof act); }
-        else if (menu && (open || act[BACK])) { menu = false; memset(act, 0, sizeof act); }
-        if (!menu) {
+        bool open = act[MENU] || (both && !bothWas); bothWas = both;
+        if (count) { open = false;   // the 3-2-1: the loaded moment waits; nothing held now reaches the game
+            if (act[BACK]) count = 0; else if (SDL_GetTicks() - countAt >= 1000) { countAt = SDL_GetTicks(); count--; }
+            if (testing) { static int was; if (count != was) { printf("countdown %d at %u\n", count, SDL_GetTicks()); fflush(stdout); was = count; } }
+            if (!count) { core::ignoreHeld(); memset(act, 0, sizeof act); } }
+        if (open) {   // no pause menu: the Xbox button, a stick pressed in, View + Menu together or Esc open the LT Quick Menu instead (again: close it), closing the RT Menu's panels first
+            if (rtOpen || sndOpen || howto || wz.on) { rtOpen = sndOpen = howto = false; if (wz.on) { wz.on = false; core::hhWiz = false; } }
+            if (ltOpen) ltOpen = false; else { ltOpen = paused = true; ltRow = 0; keepSram(); if (core::dev) SDL_PauseAudioDevice(core::dev, 1); }
+            core::ignoreHeld(); memset(act, 0, sizeof act); tapped = false; open = false; }
+        if (const bool lt = ltHit(); !howto && !rtOpen && !sndOpen && !wz.on && !count) {   // LT: the Quick Menu (Save / Load)
+            if (ltOpen) { if (lt || act[BACK] || open) { ltOpen = false; core::ignoreHeld(); if (!open) memset(act, 0, sizeof act); }
+                else { if (act[UP]) ltRow = (ltRow + 4) % 5; if (act[DOWN]) ltRow = (ltRow + 1) % 5; if (act[OK]) { ltOpen = false; core::ignoreHeld(); if (ltRow == 1) quickSave(); else if (ltRow == 2) loadState(1, "quick save"); else if (ltRow == 3) { core::reset(); toast("Game reset"); } else if (ltRow == 4) done = true;  /* 0: Resume */ memset(act, 0, sizeof act); } } }
+            else if (lt) { ltOpen = paused = true; ltRow = 0; core::ignoreHeld(); memset(act, 0, sizeof act); keepSram(); if (core::dev) SDL_PauseAudioDevice(core::dev, 1); } }
+        if (const bool rt = rtHit(); !ltOpen && !count) {   // the RT Menu: RT opens it; How to Play and Sound close with RT, B or the menu (Sound's B goes back to the RT Menu); Button Setup with the menu, B held, or its summary's B
+            auto close = [&] { rtOpen = sndOpen = howto = false; if (wz.on) { wz.on = false; core::hhWiz = false; } core::ignoreHeld(); if (!open) memset(act, 0, sizeof act); };
+            if (howto) { if (rt || act[BACK] || open) close(); else { if (act[UP]) howScroll -= dp(54); if (act[DOWN]) howScroll += dp(54); } }
+            else if (wz.on) { if (open) close(); else wizFrame(); }
+            else if (sndOpen) { auto r = soundRows(); if (rt || open) close(); else if (act[BACK]) { sndOpen = false; rtOpen = true; memset(act, 0, sizeof act); }
+                else { const int n = r.size(); if (act[UP] && sndRow) sndRow--; if (act[DOWN] && sndRow < n - 1) sndRow++; auto &q = r[sndRow]; const int m = q.opts.size(), go = (act[RIGHT] ? 1 : 0) - (act[LEFT] ? 1 : 0);
+                    if (go && m) { const int v = std::clamp(q.cur + go, 0, m - 1); if (v != q.cur) q.go(v); } } }
+            else if (rtOpen) { if (rt || act[BACK] || open) close();
+                else { if (act[UP]) rtRow = (rtRow + 2) % 3; if (act[DOWN]) rtRow = (rtRow + 1) % 3;
+                    if (act[OK]) { rtOpen = false; memset(act, 0, sizeof act); core::ignoreHeld(); if (rtRow == 0) { howto = true; howLoad(); howScroll = 0; } else if (rtRow == 1) { wizStart(); if (!wz.on) rtOpen = true; } else { sndOpen = true; sndRow = 0; } } } }
+            else if (rt) { rtOpen = paused = true; rtRow = 0; core::ignoreHeld(); memset(act, 0, sizeof act); keepSram(); if (core::dev) SDL_PauseAudioDevice(core::dev, 1); } }
+        const bool still = howto || ltOpen || rtOpen || sndOpen || wz.on || count;   // a menu or the 3-2-1 is up: the game waits
+        if (!still) {
             core::refreshStale();
             if (core::dev && SDL_GetAudioDeviceStatus(core::dev) == SDL_AUDIO_PAUSED) SDL_PauseAudioDevice(core::dev, 0);
-            if (paused) { paused = false; shown = 0; fpsAt = SDL_GetTicks(); }   // the counter leaves out the time in the menu
+            if (paused) { paused = false; shown = 0; fpsAt = SDL_GetTicks(); }   // the counter leaves out the time in the menus
             // in step with the screen when the game's own speed is within 2 % of it (no skipped or doubled frames), else on its own clock
             double gf = core::av.timing.fps;
             if (fabs(gf / refresh - 1) < 0.02) { timed(); shown++; core::flush(refresh / gf); }
             else { owed = std::min(owed + gf / refresh, 3.); while (owed >= 1) { timed(); shown++; owed -= 1; } core::flush(1); }
         }
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); SDL_RenderClear(ren); core::draw(look, size);
-        if (menu && picking) {   // no shade: the game shows each choice at once
-            int pw = dp(760), ph = dp(150), x = (W - pw) / 2, y = H - ph - dp(14); box(x, y, pw, ph, dp(20), col(0x0B0D12, 235)); if (act[UP]) picking = 1; if (act[DOWN]) picking = 2;
-            for (int r = 1; r <= 2; r++) {
-                int &v = r == 1 ? look : size, n = r == 1 ? LOOKS.size() : SIZES.size(), ry = y + dp(12) + (r - 1) * dp(52), rh = dp(46), aw = dp(64), lx = x + dp(150), rx = x + pw - dp(160) - aw, go = 0; bool on = picking == r;
-                if (on) { box(lx - dp(3), ry - dp(3), rx + aw - lx + dp(6), rh + dp(6), dp(15), col(0xE8B923)); if (act[LEFT]) go = -1; if (act[RIGHT]) go = 1; }
-                box(lx, ry, rx + aw - lx, rh, dp(12), col(on ? 0x222C3E : 0x171C27)); text(r == 1 ? "Picture" : "Size", x + dp(24), ry + rh / 2, 20, col(0xF2F4F8), true);
-                text("‹", lx + aw / 2, ry + rh / 2 - dp(2), 32, col(0xE8B923), true, 1); text("›", rx + aw / 2, ry + rh / 2 - dp(2), 32, col(0xE8B923), true, 1); text(r == 1 ? LOOKS[v] : SIZES[v], (lx + rx + aw) / 2, ry + rh / 2, 20, col(0xFFFFFF), true, 1);
-                text(std::to_string(v + 1) + " of " + std::to_string(n), rx + aw + dp(18), ry + rh / 2, 14, col(0x8A93A6)); if (in(lx, ry, (rx + aw - lx) / 2, rh)) { go = -1; picking = r; } else if (in((lx + rx + aw) / 2, ry, (rx + aw - lx) / 2, rh)) { go = 1; picking = r; }
-                if (go) { v = (v + go + n) % n; if (r == 1) setPref(lookKey(s, file), v); else setSize(s, file, v); }
-            }
-            int bw = dp(76), bx = x + pw - bw - dp(16); text("Only in this game", x + dp(24), y + ph - dp(20), 14, col(0x8A93A6)); text("Left / Right  change      A  done", W / 2 + dp(20), y + ph - dp(20), 14, col(0x8A93A6), false, 1);
-            box(bx, y + ph - dp(36), bw, dp(30), dp(10), col(0x3A4356)); text("Done", bx + bw / 2, y + ph - dp(21), 14, col(0xFFFFFF), true, 1); if (in(bx, y + ph - dp(40), bw, dp(40))) picking = 0;
-        } else if (menu) {
-            shade(205); int val = 0;
-            int cy = dp(38); box(dp(32), cy - dp(20), dp(44), dp(40), dp(10), col(0x2F62D8)); text("‹", dp(54), cy - dp(3), 30, col(0xFFFFFF), true, 1); if (in(dp(32), cy - dp(20), dp(44), dp(40))) menu = false;
-            int tw = textW(s.tag, dp(16), true), nw = std::min(textW(title, dp(26), true), W - dp(90 + 32 + 40) - tw - dp(100)); text(title, dp(90), cy, 26, col(0xFFFFFF), true, 0, nw + dp(2)); box(dp(90) + nw + dp(16), cy - dp(15), tw + dp(24), dp(30), dp(8), col(s.color)); text(s.tag, dp(90) + nw + dp(28) + tw / 2, cy, 16, col(0xFFFFFF), true, 1); text("Paused", W - dp(32), cy, 15, col(0xB8C0D0), false, 2);
-            int fire = panel(P, rows, val, P.pages[P.page].name == "Properties" ? fileNote(s, file) : "", 238); bool pick = P.right && P.row < (int)rows.size() && !rows[P.row].opts.empty();
-            text(string(pick ? "Left / Right = change" : P.right ? "A = choose   ·   Left = more pages" : "A = open") + "   ·   B = back to the game", W / 2, H - dp(26), 14, col(0xB8C0D0), false, 1); if (fire >= 0) rows[fire].go(val);
-        }
-        if (pref("fps", 0) && !menu) { char b[32]; snprintf(b, sizeof b, "%.0f FPS", fps); box(dp(12), dp(12), dp(86), dp(32), dp(8), col(0, 150)); text(b, dp(55), dp(28), 16, col(0xE8B923), true, 1); }
+        if (!still) { cornerTag("LT", "Quick Menu", false); cornerTag("RT", "RT Menu", true); }
+        if (howto) howDraw(); if (ltOpen) ltDraw(); if (rtOpen) rtDraw(); if (sndOpen) sndDraw(); if (wz.on) wizDraw(); if (count) countDraw();
+        if (pref("fps", 0) && !still) { char b[32]; snprintf(b, sizeof b, "%.0f FPS", fps); box(dp(12), dp(12), dp(86), dp(32), dp(8), col(0, 150)); text(b, dp(55), dp(28), 16, col(0xE8B923), true, 1); }
         drawToast(); present(); trimTexts();
         Uint64 t = SDL_GetPerformanceCounter(); double ms = (t - last) * 1000 / freq; last = t;
-        if (!menu && ++total > 60) { if (ms > 1500 / refresh) late++; worst = std::max(worst, ms); }
+        if (!still && ++total > 60) { if (ms > 1500 / refresh) late++; worst = std::max(worst, ms); }
         if (SDL_GetTicks() - fpsAt >= 1000) { fps = shown * 1000.f / (SDL_GetTicks() - fpsAt); shown = 0; fpsAt = SDL_GetTicks(); }
         if (++frames % 120 == 0) keepSram();
     }
-    if (art.t) SDL_DestroyTexture(art.t);
+    core::hhWiz = false;
     keepSram(); printf("played %d frames, %d late, worst %.1f ms, sound gaps %d, picture %dx%d, emulator %.1f ms a frame, at most %.1f, game speed %.2f fps\n", total, late, worst, core::gaps, core::fw, core::fh, runs > 60 ? runMs / (runs - 60) : 0, runMax, core::av.timing.fps); fflush(stdout);
     core::unload(); memset(act, 0, sizeof act);
 }
-
 // ------------------------------------------------------------------ home and shelves
 struct Game { string file, name; Tex art; bool tried = false; int at = 0; };   // at: its place on the whole shelf
 static string markKey(const char *what, const System &s, const string &file) { string n = string(what) + s.folder + "/" + fs::path(file).filename().string(); for (char &c : n) if (c == '=') c = '~'; return n; }
 static string favKey(const System &s, const string &file) { return markKey("fav:", s, file); }
 static string hideKey(const System &s, const string &file) { return markKey("hide:", s, file); }   // a hidden game stays on the disk, only the shelf leaves it out
 static vector<Game> listGames(const System &s, int hidden = 0) {   // hidden: 0 = leave them out, 1 = only those, 2 = all games
+    if (isLcdSim(s)) lcdsimUnpack();
     vector<Game> g; std::error_code e; auto names = listNames(s.id);
     for (auto &f : fs::directory_iterator(GAMES + "/" + s.folder, e)) { string n = f.path().filename().string(); if (f.is_regular_file() && accepts(s, n) && (hidden == 2 || pref(hideKey(s, n), 0) == hidden)) { auto k = names.find(stem(n)); string own = prop("name:", s, n); g.push_back({f.path().string(), !own.empty() ? own : k != names.end() ? k->second : readable(n), {}, false}); } }
     std::sort(g.begin(), g.end(), [](const Game &a, const Game &b) { int c = strcasecmp(a.name.c_str(), b.name.c_str()); return c ? c < 0 : a.file < b.file; });
@@ -771,9 +1089,11 @@ static bool header(const string &tag, Uint32 color, const string &right, bool ba
     if (back) { box(x, cy - dp(20), dp(44), dp(40), dp(10), col(0x2F62D8)); text("‹", x + dp(22), cy - dp(3), 30, col(0xFFFFFF), true, 1); hit = in(x, cy - dp(20), dp(44), dp(40)); x += dp(58); }
     for (const char *c = "CONSOLE"; *c; c++) x += text(string(1, *c), x, cy, 30, col(0xFFFFFF), true) + dp(4);
     int w = textW(tag, dp(16), true); x += dp(12); box(x, cy - dp(15), w + dp(24), dp(30), dp(8), col(color)); text(tag, x + dp(12) + w / 2, cy, 16, col(back ? 0xFFFFFF : 0x0B0D12), true, 1);
-    int r = W - dp(52); box(r - dp(20), cy - dp(20), dp(40), dp(40), dp(20), col(0x4A5162)); box(r - dp(19), cy - dp(19), dp(38), dp(38), dp(19), col(0x0B0D12)); text("×", r, cy - dp(1), 24, col(0xFFFFFF), false, 1);
-    if (!askQuit && in(r - dp(24), cy - dp(24), dp(48), dp(48))) { askQuit = true; tapped = false; }
-    text(right, r - dp(36), cy, 15, col(0x8A93A6), false, 2); return hit;
+    static Uint32 armed; const bool red = armed && SDL_GetTicks() - armed < 4000; if (!red) armed = 0;   // the x: one tap turns it red, a second tap closes Console (no box in the middle of the screen)
+    int r = W - dp(52); box(r - dp(20), cy - dp(20), dp(40), dp(40), dp(20), col(red ? 0xFF6B6B : 0x4A5162)); box(r - dp(19), cy - dp(19), dp(38), dp(38), dp(19), col(red ? 0xD83A3A : 0x0B0D12)); text("×", r, cy - dp(1), 24, col(0xFFFFFF), red, 1);
+    if (!askQuit && in(r - dp(24), cy - dp(24), dp(48), dp(48))) { if (red) quitApp = true; else armed = SDL_GetTicks(); tapped = false; }
+    else if (red && tapped) armed = 0;   // a tap anywhere else: never mind
+    text(red ? "Tap again to close" : right, r - dp(36), cy, 15, col(red ? 0xFF6B6B : 0x8A93A6), red, 2); return hit;
 }
 static void quitBox() {   // "Close Console?"
     static int sel = 1; int w = dp(440), h = dp(180), x = (W - w) / 2, y = (H - h) / 2; shade(185); if (act[LEFT]) sel = 0; if (act[RIGHT]) sel = 1;
@@ -846,6 +1166,21 @@ static int gameBox(const System &s, const Game &g) {   // 0 = nothing changed, 1
     }
     return 0;
 }
+// LCD games: on starting one, Handheld (the real machine's picture round the game) or Full screen; the choice is kept per game (pref hh:lcd/<game>) and comes up first the next time
+static int viewAsk(const System &s, const Game &g) {   // the "hh:" pref (as hhMode reads it): 1 = handheld, 0 = full screen, 2 = full screen + buttons (Konami games with their button circles marked); -1 = back
+    const string key = "hh:" + string(s.id) + "/" + fs::path(g.file).stem().string(); struct Choice { string name, help; int val; } v[3] = {{"Handheld", "The real handheld round the game, with its buttons lighting up as you press them.", 1}, {"Full screen", "Only the game's screen, as big as it goes.", 0}, {"Full screen + buttons", "The game as big as it goes, with the handheld's two buttons beside it, lighting up as you press them.", 2}};
+    const int N = lcdMaker(g.file) == "Konami" && hhChoices(g.file).size() == 3 ? 3 : 2; int sel = 0; { int now = pref(key, 0); for (int i = 0; i < N; i++) if (v[i].val == now) sel = i; } const int bh = dp(74), gap = dp(12), w = dp(640), h = dp(136) + N * (bh + gap) + dp(12), x = (W - w) / 2, y = (H - h) / 2; memset(act, 0, sizeof act); tapped = false;
+    while (!quitApp) {
+        input(); runTest(); if (act[BACK] || act[MENU]) { memset(act, 0, sizeof act); return -1; } if (act[UP] && sel) sel--; if (act[DOWN] && sel < N - 1) sel++; int hit = act[OK] ? sel : -1;
+        background(); box(x - 1, y - 1, w + 2, h + 2, dp(22), col(0x2A3140)); box(x, y, w, h, dp(22), col(0x121620)); text(g.name, W / 2, y + dp(46), 26, col(0xE8B923), true, 1, w - dp(50)); text("How do you want to see it?", W / 2, y + dp(86), 16, col(0xB8C0D0), false, 1);
+        for (int i = 0; i < N; i++) {
+            int bx = x + dp(28), bw = w - dp(56), by = y + dp(120) + i * (bh + gap); if (in(bx, by, bw, bh)) hit = i; if (i == sel) box(bx - dp(3), by - dp(3), bw + dp(6), bh + dp(6), dp(17), col(0xE8B923)); box(bx, by, bw, bh, dp(14), col(i == sel ? 0x2A3448 : 0x1E2430));
+            text(v[i].name, bx + dp(24), by + dp(26), 19, col(0xF2F4F8), true); text(v[i].help, bx + dp(24), by + dp(52), 14, col(0x98A1B3), false, 0, bw - dp(48)); }
+        present(); trimTexts();
+        if (hit >= 0) { setPref(key, v[hit].val); memset(act, 0, sizeof act); tapped = false; return v[hit].val; }
+    }
+    return -1;
+}
 static string hiddenBox(const System &s) {   // the hidden games of this console; returns the last one that was brought back, if any
     vector<Game> g = listGames(s, 1); Grid gr; string back; const int top = dp(130), rowH = dp(58); memset(act, 0, sizeof act); tapped = false;
     while (!quitApp) {
@@ -864,10 +1199,10 @@ static string hiddenBox(const System &s) {   // the hidden games of this console
 // ------------------------------------------------------------------ a console's settings (Y on its shelf): a menu down the side, the choices beside it
 static string settings(const System &s, const string &file, const string &name, const string &open) {   // file: the game chosen on the shelf, or nothing; returns a game brought back from the hidden ones, if any
     string added; vector<SetPage> pages;
+    curGame = file.empty() ? "" : string(s.id) + "/" + fs::path(file).stem().string();   // the Buttons page changes this game's own buttons
     pages.push_back({"Buttons", [&] { return buttonRows(s, [] {}); }});
     pages.push_back({"Picture", [&] { vector<SetRow> r;
-        if (!file.empty()) {
-            r.push_back({"Picture", "only in " + name, "To see them live: start the game, press the Xbox button, then Picture.", LOOKS, lookOf(s, file), [&](int v) { setPref(lookKey(s, file), v); }});
+        if (!file.empty()) {   // (no choice of look: LCD games are always Smooth)
             r.push_back({"Size", "only in " + name, "Large and Zoom fill more of the screen but cut off the edges. Stretched fills it all.", SIZES, sizeOf(s, file), [&](int v) { setSize(s, file, v); }}); }
         r.push_back({"Show FPS", "for every console", "Pictures per second, in the corner while you play.", {"Off", "On"}, pref("fps", 0) ? 1 : 0, [](int v) { setPref("fps", v); }}); return r; }});
     pages.push_back({"Sound", [&] { return vector<SetRow>{{"Volume", "for every console", "How loud the games are.", {"Off", "20%", "40%", "60%", "80%", "100%"}, std::clamp(pref("volume", 100) / 20, 0, 5), [](int v) { setPref("volume", v * 20); }}}; }});
@@ -886,28 +1221,68 @@ static string settings(const System &s, const string &file, const string &name, 
     if (pic.t) SDL_DestroyTexture(pic.t); memset(act, 0, sizeof act); tapped = false; return added;
 }
 
-// ------------------------------------------------------------------ companies: LCD.emu's games are sorted by who made them (assets/companies-lcd.txt, "tsonic=Tiger")
-static const vector<string> COMPANIES = {"Favorites", "Nintendo", "Tiger", "Konami", "Coleco", "Tronica", "Nelsonic", "Elektronika", "Other"};
-static string genreKey(const System &s, const string &file) { return markKey("genre:", s, file); }   // the player's own choice; it goes before the list
+// ------------------------------------------------------------------ kinds of game: LCD.emu's games are sorted by who made them (assets/companies-lcd.txt, "tsonic=Tiger"); LCD.sim's by genre, as the other consoles on the HP Retro
+static const vector<string> GENRES = {"Favorites", "Top 100", "Platformers", "Action", "Adventure", "Shooting", "Fighting", "RPG", "Racing", "Sports", "Puzzle", "Strategy", "Board & Quiz", "Casino", "Pinball", "Music", "Learning", "Light Gun", "Unlicensed", "Bad Games", "Other"};
+static const vector<string> COMPANIES = {"Favorites", "Nintendo", "Tiger", "Konami", "Coleco", "Tronica", "Nelsonic", "Elektronika", "Other", "WIP"};   // LCD.emu's games are sorted by who made them: assets/companies-lcd.txt, "tsonic=Tiger"
+static bool byCompany(const System &s) { return !strcmp(s.id, "lcd"); }   // (LCD.sim: one shelf, A to Z)
+static const vector<string> GNW_TYPES = {"Silver", "Gold", "Wide Screen", "Multi Screen", "New Wide Screen", "Crystal Screen", "Tabletop", "Panorama", "Super Color", "Micro Vs."};   // the Game & Watch series, for Nintendo > Type
+static string lcdSeries(const string &file) { static std::map<string, string> m; static bool got; if (!got) { got = true; std::ifstream f(APP + "/assets/series-lcd.txt"); string l; while (std::getline(f, l)) if (auto e = l.find('='); e != string::npos && l[0] != '#') m[l.substr(0, e)] = l.substr(e + 1); } auto i = m.find(fs::path(file).stem().string()); return i == m.end() ? "" : i->second; }   // assets/series-lcd.txt: "gnw_ball=Silver"
+static string genreKey(const System &s, const string &file) { return markKey("genre:", s, file); }   // the player's own choice: "Racing,Sports"; it goes before the list
 static bool ownGenre(const System &s, const string &file) { auto i = prefs.lower_bound("genre:"); return i != prefs.end() && !i->first.compare(0, 6, "genre:") && prefs.count(genreKey(s, file)); }
 static vector<string> genresOf(const System &s, const string &file) {
     if (ownGenre(s, file)) { vector<string> r; std::istringstream i(prefs[genreKey(s, file)]); string g; while (std::getline(i, g, ',')) r.push_back(g); if (r.empty()) r.push_back("Other"); return r; }
-    static std::map<string, string> who; static bool got; if (!got) { got = true; std::ifstream f(APP + "/assets/companies-" + s.id + ".txt"); string l; while (std::getline(f, l)) if (auto e = l.find('='); e != string::npos) who[l.substr(0, e)] = l.substr(e + 1); }
-    auto i = who.find(fs::path(file).stem().string()); return {i == who.end() ? "Other" : i->second}; }
+    if (byCompany(s)) { static std::map<string, string> who; static bool got; if (!got) { got = true; std::ifstream f(APP + "/assets/companies-lcd.txt"); string l; while (std::getline(f, l)) if (auto e = l.find('='); e != string::npos) who[l.substr(0, e)] = l.substr(e + 1); }
+        auto i = who.find(fs::path(file).stem().string()); vector<string> r{i == who.end() ? "Other" : i->second};
+        static std::set<string> wip; static bool gotW; if (!gotW) { gotW = true; std::ifstream f(APP + "/assets/wip-lcd.txt"); string l; while (std::getline(f, l)) if (auto e = l.find('='); e != string::npos) wip.insert(l.substr(0, e)); }
+        if (wip.count(fs::path(file).stem().string())) r.push_back("WIP"); return r; }   // WIP: the games not playable yet (assets/wip-lcd.txt), also under their maker
+    return {"Other"}; }   // LCD.sim: no list of genres yet (on the HP Retro assets/genres.txt has none for it either), only the owner's own choice
 static bool isKind(const System &s, const string &file, const string &genre) {
+    if (byCompany(s) && genre.find('|') != string::npos) { std::istringstream i(genre); string g; bool first = true; while (std::getline(i, g, '|')) { if (first) { first = false; if (!isKind(s, file, g)) return false; } else if (isdigit((unsigned char)g[0]) ? prop("year:", s, file) != g : lcdSeries(file) != g) return false; } return true; }   // LCD.emu: "Nintendo|Wide Screen|1982" = the company, then its Game & Watch type and its year
     if (genre == "Favorites") return pref(favKey(s, file), 0); auto v = genresOf(s, file); return std::find(v.begin(), v.end(), genre) != v.end(); }
-static bool hasGenres(const System &s, const vector<Game> &g) { int known = 0; for (auto &x : g) known += !isKind(s, x.file, "Other"); return g.size() >= 8 && known * 2 >= (int)g.size(); }
+static bool hasGenres(const System &s, const vector<Game> &g) { int known = 0; for (auto &x : g) known += !isKind(s, x.file, "Other"); return g.size() >= 8 && known * 2 >= (int)g.size(); }   // (PICO-8's games have none)
+static string shortKinds(const string &g, bool brief = false) { string r; int more = 0; for (char c : g) if (c == '|') { if (brief) more++; else r += " · "; } else if (!more) r += c; return more ? r + " + " + std::to_string(more) : r; }
+static bool nintendoBox(const System &s, const vector<Game> &all, string &genre) {   // LCD.emu with Nintendo chosen: the companies, and under them Type (Game & Watch series) and Year to narrow Nintendo's games; true = something else than before
+    struct Tile { string name; int part; int x, y, w, h; }; vector<Tile> v; string pick[3] = {"Nintendo"}; const int gap = dp(10), x0 = dp(40), cols = 6, w = (W - 2 * x0 - (cols - 1) * gap) / cols, h = dp(46); int y = dp(118); struct Head { string name; int y; }; vector<Head> heads;
+    vector<string> years; { std::set<string> ys; for (auto &g : all) if (isKind(s, g.file, "Nintendo")) if (string yr = prop("year:", s, g.file); !yr.empty()) ys.insert(yr); years.assign(ys.begin(), ys.end()); }
+    auto add = [&](const string &head, const vector<string> &names, int part) { heads.push_back({head, y}); y += dp(20); int i = 0; for (auto &n : names) { int c = 0; if (n == "All games") c = all.size(); else for (auto &g : all) c += isKind(s, g.file, part ? "Nintendo|" + n : n); if (!c) continue; v.push_back({n, part, x0 + i % cols * (w + gap), y + i / cols * (h + gap), w, h}); i++; } y += (i + cols - 1) / cols * (h + gap) + dp(16); };
+    { vector<string> c = {"All games"}; c.insert(c.end(), COMPANIES.begin(), COMPANIES.end()); add("Company", c, 0); } add("Type", GNW_TYPES, 1); add("Year", years, 2);
+    { std::istringstream i(genre); string g; bool first = true; while (std::getline(i, g, '|')) { if (first) { first = false; continue; } pick[isdigit((unsigned char)g[0]) ? 2 : 1] = g; } }
+    auto joined = [&](int part, const string &as) { string r = "Nintendo"; for (int p : {1, 2}) { const string &x = p == part ? as : pick[p]; if (!x.empty()) r += "|" + x; } return r; };
+    auto count = [&](const string &g) { int n = 0; for (auto &x : all) n += isKind(s, x.file, g); return n; };
+    int sel = 0; vector<int> n(v.size()); bool fresh = true; for (size_t i = 0; i < v.size(); i++) if (v[i].part == 0 && v[i].name == "Nintendo") sel = i; for (size_t i = 0; i < v.size(); i++) if (v[i].part && pick[v[i].part] == v[i].name) { sel = i; break; }
+    auto go = [&](int dx, int dy) { long best = -1; int to = sel; const Tile &a = v[sel]; for (size_t i = 0; i < v.size(); i++) { const Tile &b = v[i]; int X = b.x - a.x, Y = b.y - a.y; if (dx ? (Y || X * dx <= 0) : Y * dy <= 0) continue; long d = dx ? labs(X) : labs(Y) * 10000L + labs(X); if (best < 0 || d < best) { best = d; to = i; } } sel = to; };
+    memset(act, 0, sizeof act); tapped = false;
+    while (!quitApp) {
+        input(); runTest(); int hit = -1; bool leave = act[BACK] || act[MENU] || act[KIND] || ltPulled();
+        if (act[LEFT]) go(-1, 0); if (act[RIGHT]) go(1, 0); if (act[UP]) go(0, -1); if (act[DOWN]) go(0, 1); if (act[OK]) hit = sel;
+        if (fresh) { fresh = false; for (size_t i = 0; i < v.size(); i++) n[i] = v[i].name == "All games" ? (int)all.size() : v[i].part ? count(joined(v[i].part, v[i].name)) : count(v[i].name); }
+        const string now = joined(-1, ""); const int found = count(now);
+        background(); if (header(s.tag, s.color, std::to_string(found) + (found == 1 ? " game" : " games"), true)) leave = true; if (askQuit) { askQuit = false; leave = true; }
+        text(shortKinds(now), W / 2, dp(88), 22, col(0xE8B923), true, 1, W - dp(80));
+        for (auto &q : heads) text(q.name, x0, q.y, 16, col(0x98A1B3), true);
+        for (size_t i = 0; i < v.size(); i++) { auto &t = v[i]; bool on = (int)i == sel, is = t.part ? pick[t.part] == t.name : t.name == "Nintendo", none = !n[i] && !is; if (in(t.x, t.y, t.w, t.h)) { hit = i; sel = i; }
+            if (on) box(t.x - dp(3), t.y - dp(3), t.w + dp(6), t.h + dp(6), dp(15), col(0xE8B923)); box(t.x, t.y, t.w, t.h, dp(12), is ? tintOf(s) : col(none ? 0x14171F : on ? 0x3A4356 : 0x24272F));
+            text(t.name, t.x + dp(14), t.y + t.h / 2, 18, col(none ? 0x4A5162 : 0xFFFFFF), true, 0, t.w - dp(62)); text(std::to_string(n[i]), t.x + t.w - dp(12), t.y + t.h / 2, 14, col(is ? 0xFFFFFF : none ? 0x3A4050 : 0x98A1B3), false, 2); }
+        text("A = on / off   ·   B = show " + (found == 1 ? string("the game") : "the " + std::to_string(found) + " games"), W / 2, H - dp(24), 15, col(0x8A93A6), false, 1); drawToast(); present(); trimTexts();
+        if (hit >= 0) { auto &t = v[hit];
+            if (!t.part) { if (t.name == "Nintendo") { pick[1].clear(); pick[2].clear(); fresh = true; continue; } const string was = genre; genre = t.name == "All games" ? "" : t.name; return genre != was; }   // another company: as the company filter does
+            if (pick[t.part] == t.name) pick[t.part].clear(); else if (n[hit]) pick[t.part] = t.name; else toast("None of those together"); fresh = true; continue; }
+        if (leave) { bool other = now != genre; genre = now; return other; }
+    }
+    return false;
+}
 static bool genreBox(const System &s, const vector<Game> &all, string &genre) {   // true: genre is the new choice ("" = all games)
-    struct Tile { string name; int n; }; vector<Tile> v{{"All games", (int)all.size()}}; for (auto &k : COMPANIES) { int n = 0; for (auto &x : all) n += isKind(s, x.file, k); if (n) v.push_back({k, n}); }
+    if (byCompany(s) && !genre.compare(0, 8, "Nintendo")) return nintendoBox(s, all, genre);   // Nintendo chosen: the Filter again narrows it by type and year
+    struct Tile { string name; int n; }; vector<Tile> v{{"All games", (int)all.size()}}; for (auto &k : byCompany(s) ? COMPANIES : GENRES) { int n = 0; for (auto &x : all) n += isKind(s, x.file, k); if (n) v.push_back({k, n}); }
     int sel = 0; for (size_t i = 0; i < v.size(); i++) if (v[i].name == genre) sel = i; const int cols = 4, N = v.size(), rows = (N + cols - 1) / cols, gap = dp(12), x0 = dp(40), y0 = dp(140), w = (W - 2 * x0 - (cols - 1) * gap) / cols, h = std::min(dp(96), (H - y0 - dp(70) - (rows - 1) * gap) / rows);
     while (!quitApp) {
         input(); runTest(); ltPulled(); int hit = -1; if (act[BACK] || act[MENU] || act[KIND]) return false;
         if (act[LEFT] && sel) sel--; if (act[RIGHT] && sel < N - 1) sel++; if (act[UP] && sel >= cols) sel -= cols; if (act[DOWN] && sel / cols < rows - 1) sel = std::min(sel + cols, N - 1); if (act[OK]) hit = sel;
         background(); if (header(s.tag, s.color, "", true)) return false; if (askQuit) { askQuit = false; return false; }
-        text("Which company?", W / 2, dp(104), 26, col(0xF2F4F8), true, 1);
+        text(byCompany(s) ? "Which company?" : "What kind of game?", W / 2, dp(104), 26, col(0xF2F4F8), true, 1);
         for (int i = 0; i < N; i++) {
             int x = x0 + i % cols * (w + gap), y = y0 + i / cols * (h + gap); bool on = i == sel, now = v[i].name == genre || (!i && genre.empty()); if (in(x, y, w, h)) hit = i;
-            if (on) box(x - dp(4), y - dp(4), w + dp(8), h + dp(8), dp(18), col(0xE8B923)); box(x, y, w, h, dp(14), col(v[i].name == "Favorites" ? (on ? 0x6B5716 : 0x40350F) : on ? 0x3A4356 : 0x24272F));
+            if (on) box(x - dp(4), y - dp(4), w + dp(8), h + dp(8), dp(18), col(0xE8B923)); box(x, y, w, h, dp(14), col(v[i].name == "Bad Games" ? (on ? 0x7A2B2B : 0x4A1F22) : v[i].name == "Favorites" ? (on ? 0x6B5716 : 0x40350F) : on ? 0x3A4356 : 0x24272F));
             text(v[i].name, x + w / 2, y + h / 2 - dp(11), 21, col(now ? 0xE8B923 : 0xFFFFFF), true, 1, w - dp(16)); text(std::to_string(v[i].n) + (v[i].n == 1 ? " game" : " games"), x + w / 2, y + h / 2 + dp(17), 14, col(0x98A1B3), false, 1);
         }
         text("A  choose        B  back", W / 2, H - dp(32), 15, col(0x8A93A6), false, 1); drawToast(); present(); trimTexts();
@@ -916,10 +1291,32 @@ static bool genreBox(const System &s, const vector<Game> &all, string &genre) { 
     return false;
 }
 
+static string genreLine(const System &s, const string &file) { string r; for (auto &g : genresOf(s, file)) r += (r.empty() ? "" : ", ") + g; return r == "Other" ? "Not known" : r; }
+static bool genrePick(const System &s, const string &file, const string &name) {   // the genres of one game, each on or off; true = changed
+    vector<string> v; for (auto &g : GENRES) if (g != "Favorites" && g != "Other") v.push_back(g); const int G = v.size(); v.push_back("Put it back"); v.push_back("Done");
+    int sel = 0; bool changed = false; const int cols = 4, N = v.size(), rows = (N + cols - 1) / cols, gap = dp(12), x0 = dp(40), y0 = dp(150), w = (W - 2 * x0 - (cols - 1) * gap) / cols, h = std::min(dp(84), (H - y0 - dp(60) - (rows - 1) * gap) / rows); { auto now = genresOf(s, file); for (int i = G; i-- > 0;) if (std::find(now.begin(), now.end(), v[i]) != now.end()) sel = i; } memset(act, 0, sizeof act); tapped = false;
+    while (!quitApp) {
+        input(); runTest(); int hit = -1; if (act[BACK] || act[MENU]) break;
+        if (act[LEFT] && sel) sel--; if (act[RIGHT] && sel < N - 1) sel++; if (act[UP] && sel >= cols) sel -= cols; if (act[DOWN] && sel / cols < rows - 1) sel = std::min(sel + cols, N - 1); if (act[OK]) hit = sel;
+        auto now = genresOf(s, file); background(); if (header(s.tag, s.color, "Change genre", true)) break; if (askQuit) { askQuit = false; break; }
+        text("What kind of game is " + name + "?", W / 2, dp(100), 24, col(0xF2F4F8), true, 1, W - dp(80)); text("You can pick more than one", W / 2, dp(128), 14, col(0x8A93A6), false, 1);
+        for (int i = 0; i < N; i++) {
+            int x = x0 + i % cols * (w + gap), y = y0 + i / cols * (h + gap); bool on = i == sel, is = i < G && std::find(now.begin(), now.end(), v[i]) != now.end(); if (in(x, y, w, h)) hit = i;
+            if (on) box(x - dp(4), y - dp(4), w + dp(8), h + dp(8), dp(18), col(0xE8B923)); box(x, y, w, h, dp(14), is ? tintOf(s) : i == G + 1 ? col(0x2F62D8) : col(on ? 0x3A4356 : 0x24272F)); text(v[i], x + w / 2, y + h / 2 - (i == G ? dp(10) : 0), 20, col(is || i >= G || on ? 0xFFFFFF : 0xB8C0D0), is || i >= G, 1, w - dp(16)); if (i == G) text("as it was at first", x + w / 2, y + h / 2 + dp(15), 13, col(0x98A1B3), false, 1);
+        }
+        text("A = on / off   ·   B = done", W / 2, H - dp(26), 14, col(0x8A93A6), false, 1); drawToast(); present(); trimTexts();
+        if (hit == G + 1) break; if (hit < 0) continue; changed = true; sel = hit; if (hit == G) { prefs.erase(genreKey(s, file)); savePrefs(); toast("Back as it was"); continue; }
+        auto at = std::find(now.begin(), now.end(), v[hit]); if (at != now.end()) now.erase(at); else now.push_back(v[hit]); string o; for (auto &g : now) if (g != "Other") o += (o.empty() ? "" : ",") + g; prefs[genreKey(s, file)] = o; savePrefs();
+    }
+    memset(act, 0, sizeof act); tapped = false; if (changed) genreRound++; return changed;
+}
 
 // ------------------------------------------------------------------ a game's properties: assets/info.txt, if there is one, has "lcd/gamewatchball=1980|Nintendo|1" (year, company, players); what the player changes is kept in the settings and goes first
 static string prop(const char *what, const System &s, const string &file) {   // what: "name:", "year:", "by:", "players:"
     auto own = prefs.find(markKey(what, s, file)); if (own != prefs.end()) return own->second; if (!strcmp(what, "name:")) return "";
+    if (isLcdSim(s)) { lcdsimUnpack(); auto i = lcdsimInfo().find(fs::path(file).stem().string()); if (i == lcdsimInfo().end()) return ""; auto g = [&](const char *n) { auto j = i->second.find(n); return j == i->second.end() ? string() : j->second; };   // LCD.sim: the zip's console/info.txt
+        return !strcmp(what, "year:") ? g("year") : !strcmp(what, "by:") ? g("company") : g("players").empty() ? string("1") : g("players"); }
+    if (!strcmp(s.id, "lcd") && !strcmp(what, "year:")) { static std::map<string, string> y; static bool got; if (!got) { got = true; std::ifstream f(APP + "/assets/years-lcd.txt"); string l; while (std::getline(f, l)) if (auto e = l.find('='); e != string::npos) y[l.substr(0, e)] = l.substr(e + 1); } if (auto i = y.find(fs::path(file).stem().string()); i != y.end()) return i->second; }   // LCD.emu: assets/years-lcd.txt, "gnw_ball=1980" (the years in the core's game list)
     static std::map<string, string> known; static bool read; if (!read) { read = true; std::ifstream f(APP + "/assets/info.txt"); string l; while (std::getline(f, l)) if (auto e = l.find('='); e != string::npos) known[l.substr(0, e)] = l.substr(e + 1); }
     auto i = known.find(string(s.id) + "/" + titleKey(file)); if (i == known.end()) return ""; const string &v = i->second; size_t a = v.find('|'), b = v.rfind('|'); if (a == string::npos || a == b) return ""; return !strcmp(what, "year:") ? v.substr(0, a) : !strcmp(what, "by:") ? v.substr(a + 1, b - a - 1) : v.substr(b + 1); }
 static void setProp(const char *what, const System &s, const string &file, const string &v) { prefs[markKey(what, s, file)] = v; savePrefs(); genreRound++; }
@@ -940,14 +1337,17 @@ static bool typeBox(const System &s, const string &ask, string &val, bool digits
     }
     typing = nullptr; SDL_StopTextInput(); memset(act, 0, sizeof act); tapped = false; if (!ok) return false; while (!t.empty() && t.back() == ' ') t.pop_back(); while (!t.empty() && t[0] == ' ') t.erase(0, 1); val = t; return true; }
 static vector<SetRow> propRows(const System &s, const string &file, string &title) {   // title: follows a new name at once
-    vector<SetRow> r; auto say = [](const string &v) { return v.empty() ? string("Not known") : v; }; string year = prop("year:", s, file); int pl = atoi(prop("players:", s, file).c_str());
+    vector<SetRow> r; auto say = [](const string &v) { return v.empty() ? string("Not known") : v; }; string year = prop("year:", s, file), by = prop("by:", s, file); int pl = atoi(prop("players:", s, file).c_str());
     r.push_back({"Name", "", title, {}, 0, [&](int) { string n = title; if (typeBox(s, "What is this game called?", n, false) && !n.empty() && n != title) { title = n; setProp("name:", s, file, n); } }, "A"});
-    { string now = genresOf(s, file)[0]; vector<string> o(COMPANIES.begin() + 1, COMPANIES.end()); int k = std::find(o.begin(), o.end(), now) - o.begin(); r.push_back({"Company", "", "", o, k, [&, o](int v) { prefs[genreKey(s, file)] = o[v]; savePrefs(); genreRound++; }}); }
+    if (byCompany(s)) { string now = genresOf(s, file)[0]; vector<string> o(COMPANIES.begin() + 1, COMPANIES.end()); int k = std::find(o.begin(), o.end(), now) - o.begin(); r.push_back({"Company", "", "", o, k, [&, o](int v) { prefs[genreKey(s, file)] = o[v]; savePrefs(); genreRound++; }}); }
+    else r.push_back({"Genre", "", genreLine(s, file), {}, 0, [&](int) { genrePick(s, file, title); }, "genre"});
     r.push_back({"Year", "", say(year), {}, 0, [&, year](int) { string v = year; if (typeBox(s, "What year did it come out?", v, true)) { int y = atoi(v.c_str()); if (v.empty() || (y >= 1950 && y <= 2099)) setProp("year:", s, file, v); else toast(v + " is not a year"); } }, "#"});
+    if (!byCompany(s)) r.push_back({"Company", "", say(by), {}, 0, [&, by](int) { string v = by; if (typeBox(s, "Which company made it?", v, false)) setProp("by:", s, file, v); }, "C"});
     r.push_back({"Players", "", pl ? "" : "Not known yet.", {"1", "2", "3", "4", "5 or more"}, std::min(pl, 5) - 1, [&](int v) { setProp("players:", s, file, std::to_string(v + 1)); }});
     bool own = false; for (auto w : {"name:", "genre:", "year:", "by:", "players:"}) own |= prefs.count(markKey(w, s, file)) > 0;
     if (own) r.push_back({"Put it all back", "", "As it was before you changed it.", {}, 0, [&](int) { for (auto w : {"name:", "genre:", "year:", "by:", "players:"}) prefs.erase(markKey(w, s, file)); savePrefs(); genreRound++; for (auto &g : listGames(s, 2)) if (fs::path(g.file).filename() == fs::path(file).filename()) title = g.name; toast("Back as it was"); }, "reset"});
     return r; }
+
 
 // ------------------------------------------------------------------ "Search": two letters, then the shelf jumps to the first game that begins so
 static int letterBox(const System &s, const vector<Game> &g) {   // returns the game's place on the shelf, or -1
@@ -983,7 +1383,7 @@ static void star(int x, int y, int r, SDL_Color c) {   // the font has none
 }
 static void shelf(const System &s) {
     static string genre; static const System *genreFor; if (genreFor != &s) { genreFor = &s; genre.clear(); }   // the chosen kind of game, until the shelf is left
-    vector<Game> all = listGames(s), g; bool kinds = hasGenres(s, all); for (auto &x : all) kinds |= pref(favKey(s, x.file), 0) != 0; for (auto &x : all) if (genre.empty() || isKind(s, x.file, genre)) g.push_back(x); if (g.empty() && !genre.empty()) { genre.clear(); g = all; }
+    vector<Game> all = listGames(s), g; bool kinds = hasGenres(s, all); for (auto &x : all) kinds |= pref(favKey(s, x.file), 0) != 0 || (!byCompany(s) && ownGenre(s, x.file)); for (auto &x : all) if (genre.empty() || isKind(s, x.file, genre)) g.push_back(x); if (g.empty() && !genre.empty()) { genre.clear(); g = all; }
     Grid gr; int last = pref(string("last:") + s.id, 0); while (gr.sel < (int)g.size() - 1 && g[gr.sel].at < last) gr.sel++; bool first = true;
     std::map<string, string> covers; { std::error_code e; for (auto &f : fs::directory_iterator(APP + "/assets/boxart-" + s.id, e)) covers.emplace(titleKey(f.path().filename().string()), f.path().string()); }   // for games whose file has another name than their cover
     const int cols = s.artW > s.artH ? 5 : 6, top = dp(80), n = g.size(), cw = (W - dp(48)) / cols, pw = cw - dp(22), ph = pw * s.artH / s.artW, rowH = ph + dp(46);
@@ -997,7 +1397,7 @@ static void shelf(const System &s) {
             int x = dp(24) + i % cols * cw, y = top + i / cols * rowH - (int)gr.y;
             if (y > H + rowH || y + rowH < top - rowH) {   // far away: let its picture go
                 if (g[i].art.t && (y > H + 4 * rowH || y + 5 * rowH < top)) { SDL_DestroyTexture(g[i].art.t); g[i].art = {}; g[i].tried = false; } continue; }
-            if (!g[i].tried && budget-- > 0) { string n = stem(g[i].file) + ".jpg"; g[i].art = loadPic(APP + "/assets/boxart-" + s.id + "/" + n, pw, ph, dp(8), true);
+            if (!g[i].tried && budget-- > 0) { string n = stem(g[i].file) + ".jpg"; g[i].art = loadPic(isLcdSim(s) ? lcdsimFile(stem(g[i].file), "boxart.jpg") : APP + "/assets/boxart-" + s.id + "/" + n, pw, ph, dp(8), true);
                 if (!g[i].art.t) { auto c = covers.find(titleKey(g[i].file)); if (c != covers.end()) g[i].art = loadPic(c->second, pw, ph, dp(8), true); }
                 g[i].tried = true; }
             bool on = i == gr.sel; int bx = x + dp(5), bw = cw - dp(10), bh = rowH - dp(10);
@@ -1016,7 +1416,7 @@ static void shelf(const System &s) {
         if (!n) { text("No " + string(s.name) + " games yet.", W / 2, H / 2 - dp(14), 20, col(0xB8C0D0), false, 1); text("Put them in " + GAMES + "/" + s.folder, W / 2, H / 2 + dp(16), 16, col(0x8A93A6), false, 1); }
         string count = std::to_string(n) + (n == 1 ? " game" : " games"); bool back = header(s.tag, s.color, count, true), setup = false, find = false, kind = false; {   // the Settings button, left of the count
             int w = dp(136), x = W - dp(108) - textW(count, dp(15), false) - w, y = dp(20); box(x, y, w, dp(36), dp(10), col(0x3A4356)); text("Settings (Y)", x + w / 2, y + dp(18), 15, col(0xFFFFFF), true, 1); if (int sx = x - w - dp(12); n) { box(sx, y, w, dp(36), dp(10), col(0x3A4356)); text("Search (X)", sx + w / 2, y + dp(18), 15, col(0xFFFFFF), true, 1); if (!askQuit && (act[FIND] || in(sx, y, w, dp(36)))) find = true;
-                if (int gx = sx - w - dp(12); kinds) { bool on = !genre.empty(); box(gx, y, w, dp(36), dp(10), col(on ? 0xE8B923 : 0x3A4356)); text(on ? genre : "Company (LT)", gx + w / 2, y + dp(18), 15, col(on ? 0x14171F : 0xFFFFFF), true, 1, w - dp(12)); if (!askQuit && (act[KIND] || in(gx, y, w, dp(36)))) kind = true; } } if (!askQuit && (act[SETUP] || in(x, y, w, dp(36)))) setup = true; }
+                if (int gx = sx - w - dp(12); kinds) { bool on = !genre.empty(); box(gx, y, w, dp(36), dp(10), col(on ? 0xE8B923 : 0x3A4356)); text(on ? shortKinds(genre, true) : byCompany(s) ? "Company (LT)" : "Genre (LT)", gx + w / 2, y + dp(18), 15, col(on ? 0x14171F : 0xFFFFFF), true, 1, w - dp(12)); if (!askQuit && (act[KIND] || in(gx, y, w, dp(36)))) kind = true; } } if (!askQuit && (act[SETUP] || in(x, y, w, dp(36)))) setup = true; }
         if (askQuit) quitBox(); else { if (back && !genre.empty()) { if (n) setPref(string("last:") + s.id, g[gr.sel].at); genre.clear(); again(); return shelf(s); } if (back) break; if (act[OK] && n) start = gr.sel; else if (act[DEL] && n) del = gr.sel; }
         drawToast(); present(); trimTexts();
         if (kind && !askQuit) { string was = genre; if (genreBox(s, all, genre) && genre != was && !quitApp) { setPref(string("last:") + s.id, genre.empty() && n ? g[gr.sel].at : 0); again(); return shelf(s); } memset(act, 0, sizeof act); tapped = false; continue; }
@@ -1027,6 +1427,7 @@ static void shelf(const System &s) {
         if (del >= 0 && start < 0 && !askQuit && !quitApp) {
             int did = gameBox(s, g[del]); if (!did) { memset(act, 0, sizeof act); tapped = false; continue; } if (did == 3) { stay(g[del].file); return shelf(s); }
             for (auto &x : g) if (x.art.t) SDL_DestroyTexture(x.art.t); setPref(string("last:") + s.id, g[del].at); return shelf(s); }   // the next game takes its place
+        if (start >= 0 && !askQuit && isLcd(s)) { SDL_Rect hr; if (handheldSpot(s.id, g[start].file, hr) && viewAsk(s, g[start]) < 0) start = -1; }   // Handheld or Full screen? asked each time, the last choice first
         if (start >= 0 && !askQuit) { setPref(string("last:") + s.id, g[start].at); int was = genreRound; play(s, g[start].file); if (was != genreRound && !quitApp) { stay(g[start].file); return shelf(s); } }
     }
     genre.clear(); for (auto &x : g) if (x.art.t) SDL_DestroyTexture(x.art.t);
@@ -1104,6 +1505,7 @@ int main(int argc, char **argv) {
     SDL_GetRendererOutputSize(ren, &W, &H); U = std::min(H / 720.f, W / 1280.f);
     SDL_DisplayMode m; if (!SDL_GetWindowDisplayMode(win, &m) && m.refresh_rate > 0) refresh = m.refresh_rate;
     SDL_RendererInfo ri; SDL_GetRendererInfo(ren, &ri); printf("screen %dx%d %.0f Hz, %s\n", W, H, refresh, ri.name);
+    SDL_StopTextInput();   // SDL turns typing on by itself (and a touch screen then shows its keyboard); typeBox() turns it on while a name is typed
     SDL_ShowCursor(SDL_DISABLE); if (!font(dp(16), true) || !font(dp(16), false)) { fprintf(stderr, "font missing\n"); return 1; }
     if (check) checkAll(only, part, parts);
     else if (!direct.empty()) { auto c = direct.find('/'); bool found = false; for (auto &s : SYSTEMS) if (direct.substr(0, c) == s.id) for (auto &g : listGames(s)) if (!found && fs::path(g.file).filename().string().rfind(direct.substr(c + 1), 0) == 0) { found = true; play(s, g.file); } if (!found) printf("no such game\n"); }

@@ -8,6 +8,7 @@
 #include "romset.h"
 #include <algorithm>
 #include "chips.h"
+#include "native_games.h"   // games written for Console in C++ (Shuriken Dojo): no chip program, the same segment drawing
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -24,7 +25,7 @@ static retro_environment_t envCb; static retro_video_refresh_t videoCb; static r
 static const int BOX_W = 1920, BOX_H = 1080, GAP = 8, RATE = 48000;
 static const GameDef *def; static GameDef theGame; static int lamp;   // lamp: frames until an R-Zone's light goes out
 static std::unique_ptr<Chip> cpu; static LcdScreen screens[2]; static int screenCount, W, H;
-static std::vector<uint8_t> prog, mel; static std::vector<uint32_t> base, work, out; static uint8_t shown[4096]; static bool drawn, shownLit;
+static std::vector<uint8_t> prog, mel; static std::vector<uint32_t> base, plain, work, out; static uint8_t shown[4096]; static bool drawn, shownLit;
 static int prevRows[8], prevB, prevBA; static std::vector<float> levels; static std::vector<int16_t> pcm;
 static std::vector<uint8_t> saved; static bool resumed;   // the watch never forgets: its memory is the "save game", as in LCD.emu
 
@@ -73,7 +74,8 @@ static void applyInput() {
     for (int i = 0; i < 4; i++) if (g.stick[i].a == -3) { if (g.stick[i].b == 1) b = 0; else ba = 0; }
     for (int i = 0; i < g.padCount; i++) { const PadBind &p = g.pad[i]; start |= p.button == 9; if (p.button >= 0 && p.button < 16 && p.button != 8 && btn[p.button]) rows[p.row & 7] |= p.mask; }
     if (!start && btn[9]) for (int i = 0; i < g.actionCount; i++) if (!strcmp(g.actions[i].name, "Game A") || !strcmp(g.actions[i].name, "Game")) rows[g.actions[i].row & 7] |= g.actions[i].mask;   // Start always starts
-    const bool dir[4] = {btn[14], btn[15], btn[12], btn[13]};
+    const bool ballB = !strcmp(g.gid, "gnw_ball");   // Ball: the owner wants B (Xbox B) to throw right as well as the pad
+    const bool dir[4] = {btn[14], btn[15] || (ballB && btn[1]), btn[12], btn[13]};
     for (int i = 0; i < 4; i++) { const StickDir &d = g.stick[i]; if (!dir[i]) continue;
         if (d.a == -1) { if (d.b == 1) b = 0; else ba = 0; } else if (d.a == -3) { if (d.b == 1) b = 1; else ba = 1; } else if (d.b) rows[d.a & 7] |= d.b; }
     if (g.hasStick2) {   // the second player of the Micro Vs. games
@@ -83,11 +85,18 @@ static void applyInput() {
     if (b != prevB) cpu->setPinB(prevB = b); if (ba != prevBA) cpu->setPinBA(prevBA = ba);
 }
 
+static bool ghostsOn, allLit, shownDark; static float ghostLevel = 0.06f;   // ghostLevel: how faintly the unlit parts show (an LCD.sim game may say)
+static void nudge() {   // Console's "cmtzlcd_nudge" = "dx,dy": the segments moved that many pixels, ghosts and all
+    int dx = 0, dy = 0, sx = 1000, sy = 1000, all = 0; retro_variable v{"cmtzlcd_nudge", nullptr}; if (envCb && envCb(RETRO_ENVIRONMENT_GET_VARIABLE, &v) && v.value) sscanf(v.value, "%d,%d,%d,%d,%d", &dx, &dy, &sx, &sy, &all); allLit = all;   // all: every segment shown, while lining them up   // "dx,dy,sx,sy": moved, and stretched in thousandths
+    for (int i = 0; i < screenCount; i++) { screens[i].offX = dx; screens[i].offY = dy; screens[i].scX = std::clamp(sx, 500, 2000) / 1000.f; screens[i].scY = std::clamp(sy, 500, 2000) / 1000.f; }
+    base = plain; uint8_t none[4096] = {0}; if (ghostsOn) for (int i = 0; i < screenCount; i++) screens[i].drawSegments(base.data(), W, W, H, none, ghostLevel); drawn = false; }
 static void paint() {
-    const bool rz = isRzone(*def), lit = !rz || lamp > 0; if (drawn && lit == shownLit && !memcmp(shown, cpu->seg, sizeof shown)) return;
+    const bool rz = isRzone(*def), lit = !rz || lamp > 0, dk = cpu->dark(); if (drawn && lit == shownLit && dk == shownDark && !allLit && (dk || !memcmp(shown, cpu->seg, sizeof shown))) return;
+    shownDark = dk; if (dk) { std::fill(out.begin(), out.end(), 0u); drawn = true; return; }   // switched off: all black
     if (rz) for (auto &s : screens[0].segs) s.color = lit ? 0x2b30ff : 0x0a0c48;   // red on black, as in the headset; only just to be seen with the lamp off
     shownLit = lit;
-    work = base; for (int i = 0; i < screenCount; i++) screens[i].drawSegments(work.data(), W, W, H, cpu->seg, 0);   // (the unlit ghosts are in base)
+    static uint8_t every[4096]; if (allLit && !every[0]) memset(every, 1, sizeof every);
+    work = base; for (int i = 0; i < screenCount; i++) screens[i].drawSegments(work.data(), W, W, H, allLit ? every : cpu->seg, 0);   // (the unlit ghosts are in base)
     for (size_t i = 0; i < work.size(); i++) { uint32_t p = work[i]; out[i] = (p & 0xff00) | (p & 255) << 16 | (p >> 16 & 255); }
     memcpy(shown, cpu->seg, sizeof shown); drawn = true;
 }
@@ -95,6 +104,7 @@ static void paint() {
 RETRO_API void retro_run(void) {
     if (!cpu) return;
     if (!resumed) { resumed = true; cpu->loadState(saved.data(), (int)saved.size()); }   // Console has put the kept memory there by now; an empty one is refused
+    { bool upd = false; if (envCb && envCb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &upd) && upd) nudge(); }
     if (pollCb) pollCb(); if (inputCb) applyInput();
     levels.clear(); cpu->run(levels); pcm.clear(); rs.push(levels.data(), (int)levels.size());
     if (audioCb && !pcm.empty()) audioCb(pcm.data(), pcm.size() / 2);
@@ -108,10 +118,18 @@ RETRO_API bool retro_unserialize(const void *d, size_t n) { if (!cpu || n < (siz
 RETRO_API void retro_cheat_reset(void) {}
 RETRO_API void retro_cheat_set(unsigned, bool, const char *) {}
 
-static std::map<std::string, std::vector<uint8_t>> files; static Image bg[2];   // sha -> data
+static std::map<std::string, std::vector<uint8_t>> files, named; static Image bg[2];   // sha -> data; named: a native game's own files, by name
 static void take(const std::string &zip, bool own) {
     std::vector<ZipEntry> e; if (!readZip(zip, e)) return;
-    for (auto &x : e) { if (own && (x.name == "bg.png" || x.name == "bg2.png")) { loadImage(x.data, bg[x.name == "bg2.png"]); continue; } files.emplace(sha1Hex(x.data.data(), x.data.size()), std::move(x.data)); }
+    for (auto &x : e) { if (own && (x.name == "bg.png" || x.name == "bg2.png")) { loadImage(x.data, bg[x.name == "bg2.png"]); continue; } if (own && (x.name == "native.txt" || x.name == "segments.svg" || x.name == "game.json")) named[x.name] = x.data; files.emplace(sha1Hex(x.data.data(), x.data.size()), std::move(x.data)); }
+}
+static const GameDef *nativeGame(const std::string &stem) {   // a native game: native.txt says "game=<gid>" (or the zip is named after it), and segments.svg is there
+    if (!named.count("segments.svg")) return nullptr; std::string want = stem; if (named.count("native.txt")) { const auto &t = named["native.txt"]; std::string s(t.begin(), t.end()); size_t p = s.find("game="); if (p != std::string::npos) { want = s.substr(p + 5); want = want.substr(0, want.find_first_of(" \r\n\t")); } }
+    if (named.count("native.txt") && named.count("game.json")) { const auto &t = named["native.txt"]; if (std::string(t.begin(), t.end()).find("runner=json") != std::string::npos) {   // an LCD.sim game: game.json is the whole game
+        std::string err; const GameDef *g = jsonGameDef(named["game.json"], err); if (!g) { fprintf(stderr, "LCD.emu: game.json: %s\n", err.c_str()); return nullptr; }
+        ghostLevel = jsonDef.game.ghost; files[g->svgSha1] = named["segments.svg"]; return g; } }
+    for (auto &g : GAMEDB_NATIVE) if (want == g.gid) { files[g.svgSha1] = named["segments.svg"]; return &g; }
+    return nullptr;
 }
 static bool complete(const GameDef &g) { return files.count(g.progSha1) && files.count(g.svgSha1) && (!g.multi || files.count(g.svg2Sha1)); }
 static uint32_t colour(const char *hex) { unsigned v = hex && hex[0] == '#' && strlen(hex) == 7 ? strtoul(hex + 1, nullptr, 16) : 0xb9bfb3; return (v >> 16 & 255) | (v & 0xff00) | (v & 255) << 16; }
@@ -149,12 +167,12 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game) {
     if (!game || !game->path) return false;
     enum retro_pixel_format f = RETRO_PIXEL_FORMAT_XRGB8888; if (envCb && !envCb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &f)) return false;
     std::string path = game->path, dir = path.substr(0, path.find_last_of('/') + 1), stem = path.substr(dir.size()); stem = stem.substr(0, stem.find_last_of('.'));
-    files.clear(); bg[0] = bg[1] = Image(); def = nullptr; take(path, true); const std::map<std::string, std::vector<uint8_t>> mine = files;
+    files.clear(); named.clear(); bg[0] = bg[1] = Image(); def = nullptr; ghostLevel = 0.06f; jsonOn = false; take(path, true); def = nativeGame(stem); const std::map<std::string, std::vector<uint8_t>> mine = files;
     auto find = [&] {   // the game the file is named after; else one whose own files are in it
         for (auto &g : GAMEDB) if (stem == g.gid && complete(g)) def = &g;
         for (auto &g : GAMEDB) if (!def && complete(g) && (mine.count(g.progSha1) || mine.count(g.svgSha1))) def = &g; };
     auto all = [&] { find(); if (def && stem == def->gid) return; for (auto &g : GAMEDB_MORE) if (complete(g) && (stem == g.gid || (!def && mine.count(g.svgSha1)))) { def = &g; if (stem == g.gid) break; } };
-    all();
+    if (!def) all();
     if (!def) if (DIR *d = opendir(dir.c_str())) {   // sets that share a file with another set
         while (dirent *e = readdir(d)) { std::string n = e->d_name; if (n.size() > 4 && !strcasecmp(n.c_str() + n.size() - 4, ".zip") && dir + n != path) take(dir + n, false); } closedir(d); all(); }
     if (!def) for (auto &g : GAMEDB_RZONE) if (complete(g)) def = &g;
@@ -164,9 +182,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game) {
     prog = files[g.progSha1]; mel.clear(); if (g.melSha1[0] && files.count(g.melSha1)) mel = files[g.melSha1];
     for (int i = 0; i < (g.multi ? 2 : 1); i++) if (!bg[i].w)
         for (const char *s : g.multi ? (i ? std::vector<const char *>{"2", "bottom", "right"} : std::vector<const char *>{"1", "top", "left"}) : std::vector<const char *>{""}) { std::vector<uint8_t> b; if (!bg[i].w && readFile(dir + g.gid + s + ".png", b)) loadImage(b, bg[i]); }
-    const uint8_t *tune = mel.size() >= 256 ? mel.data() : nullptr; const bool tube = !strcmp(g.mcu, "hmcs40");
-    if (tube) cpu.reset(new Hmcs40(prog.data(), (int)prog.size(), g.gid)); else if (!strcmp(g.mcu, "sm530")) cpu.reset(new Sm530(prog.data(), (int)prog.size(), tune)); else cpu.reset(new Sharp(prog.data(), (int)prog.size(), tune, g.mcu, g.rMaskOption, g.lcdDecay, g.inpFixed));
-    if (!tube && strcmp(g.mcu, "sm530")) for (const char *n : {"tsonic", "tsonic2", "tgargnf", "tbatmana", "tmigmax", "tsuperman"}) if (!strcmp(g.gid, n)) ((Sharp *)cpu.get())->twoBit = true;
+    const uint8_t *tune = mel.size() >= 256 ? mel.data() : nullptr; const bool tube = !strcmp(g.mcu, "hmcs40"), native = !strcmp(g.mcu, "native");
+    if (native) { cpu.reset(makeNative(g.gid)); if (!cpu) return false; } else if (tube) cpu.reset(new Hmcs40(prog.data(), (int)prog.size(), g.gid)); else if (!strcmp(g.mcu, "sm530")) cpu.reset(new Sm530(prog.data(), (int)prog.size(), tune)); else cpu.reset(new Sharp(prog.data(), (int)prog.size(), tune, g.mcu, g.rMaskOption, g.lcdDecay, g.inpFixed));
+    if (!tube && !native && strcmp(g.mcu, "sm530")) for (const char *n : {"tsonic", "tsonic2", "tgargnf", "tbatmana", "tmigmax", "tsuperman"}) if (!strcmp(g.gid, n)) ((Sharp *)cpu.get())->twoBit = true;
     if (isRzone(g)) ((Sharp *)cpu.get())->c.rzone = true;
     if (!strcmp(g.gid, "gnw_mickdon")) ((Sharp *)cpu.get())->c.piezo = 1;
     // the picture is exactly as large as the art, in the largest size that fits a full HD screen
@@ -192,10 +210,10 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game) {
             const int x0 = s.bgX, x1 = s.bgX + s.bgScaled.w - 1, y0 = s.bgY, y1 = s.bgY + s.bgScaled.h - 1;
             for (int Y = y; Y < std::min(y + h[i], H); Y++) for (int X = x; X < std::min(x + w[i], W); X++) { if (X >= x0 && X <= x1 && Y >= y0 && Y <= y1) continue;
                 int sx = X < x0 ? 2 * x0 - X : X > x1 ? 2 * x1 - X : X, sy = Y < y0 ? 2 * y0 - Y : Y > y1 ? 2 * y1 - Y : Y; sx = std::clamp(sx, std::max(x0, 0), std::min(x1, W - 1)); sy = std::clamp(sy, std::max(y0, 0), std::min(y1, H - 1)); base[(size_t)Y * W + X] = base[(size_t)sy * W + sx]; } }
-        if (!tube && !isRzone(g)) s.drawSegments(base.data(), W, W, H, none, 0.06f);   // (tubes are black when they are off)
     }
+    plain = base; ghostsOn = !tube && !isRzone(g); nudge();   // the unlit ghosts, where the owner lined them up (tubes are black when they are off)
     printf("LCD.emu: %s (%s), %dx%d\n", g.fullName, g.gid, W, H);
-    files.clear(); bg[0] = bg[1] = Image(); drawn = resumed = false; memset(prevRows, 0, sizeof prevRows); prevB = prevBA = -1; rs = Resampler(); saved.assign(cpu->stateSize(), 0); return true;
+    files.clear(); named.clear(); bg[0] = bg[1] = Image(); drawn = resumed = false; memset(prevRows, 0, sizeof prevRows); prevB = prevBA = -1; rs = Resampler(); saved.assign(cpu->stateSize(), 0); return true;
 }
 RETRO_API bool retro_load_game_special(unsigned, const struct retro_game_info *, size_t) { return false; }
 RETRO_API void retro_unload_game(void) { cpu.reset(); }

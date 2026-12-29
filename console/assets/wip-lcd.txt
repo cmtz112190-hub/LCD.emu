@@ -1,0 +1,3 @@
+# LCD games not playable yet: game=x,y,w,h = the screen window in assets/wip-lcd/<game>.png; choosing one opens its page (wip-lcd/<game>.txt), never the core
+trunnjmp=655,216,409,299
+tninja=0,0,0,0

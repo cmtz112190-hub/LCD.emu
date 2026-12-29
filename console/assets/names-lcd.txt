@@ -143,3 +143,6 @@ taynyoke=Secrets of the Ocean (Soviet Octopus)
 kosmicmt=Space Bridge (Soviet Fire)
 vespovar=Merry Cook (Soviet Chef)
 rzindy500=Indy 500 (R-Zone)
+trunnjmp=Run 'n Jump (WIP)
+tninja=Ninja (WIP)
+cshuriken=Shuriken Dojo

@@ -20,8 +20,8 @@ static const PadBind PAD_gnw_dkjr[] = {{15,1,1},{12,1,2},{14,1,4},{13,1,8},{0,0,
 static const Action ACT_gnw_dkjr[] = {{"Right",1,1},{"Up",1,2},{"Left",1,4},{"Down",1,8},{"Jump",0,8},{"Time",2,1},{"Game B",2,2},{"Game A",2,4},{"Alarm",2,8}};
 static const PadBind PAD_gnw_tbridge[] = {{14,0,8},{15,0,1},{9,1,4},{4,1,2}};
 static const Action ACT_gnw_tbridge[] = {{"Right",0,1},{"Left",0,8},{"Time",1,1},{"Game B",1,2},{"Game A",1,4},{"Alarm",1,8}};
-static const PadBind PAD_gnw_stennis[] = {{13,0,1},{12,0,2},{0,0,8},{4,0,8},{5,0,8},{9,1,4},{6,1,2}};
-static const Action ACT_gnw_stennis[] = {{"Down",0,1},{"Up",0,2},{"Swing",0,8},{"Time",1,1},{"Game B",1,2},{"Game A",1,4},{"Alarm",1,8}};
+static const PadBind PAD_gnw_stennis[] = {{13,0,1},{12,0,2},{0,0,8},{4,0,8},{5,0,8},{9,1,4},{6,1,2},{2,1,1}};
+static const Action ACT_gnw_stennis[] = {{"Down",0,1},{"Up",0,2},{"Hit",0,8},{"Time",1,1},{"Game B",1,2},{"Game A",1,4},{"Alarm",1,8}};
 static const PadBind PAD_gnw_fireatk[] = {{0,0,1},{3,0,2},{4,0,4},{2,0,8},{9,1,4},{5,1,2}};
 static const Action ACT_gnw_fireatk[] = {{"R-Down (SE)",0,1},{"R-Up (NE)",0,2},{"L-Up (NW)",0,4},{"L-Down (SW)",0,8},{"Time",1,1},{"Game B",1,2},{"Game A",1,4},{"Alarm",1,8}};
 static const PadBind PAD_gnw_smb[] = {{12,1,1},{15,1,2},{13,1,4},{14,1,8},{0,2,1},{4,2,1},{5,2,1},{9,0,2},{6,0,1}};
@@ -131,7 +131,7 @@ static const GameDef GAMEDB[] = {
   {"gnw_judge","Judge","Judge (Silver · 1980)",1980,"sm5a",-1,-1,3,0,"cb8dbbf678ba22c4484d18cc1a6b99c1d34d1951",1856,"","cfc1f08465ecc8ac3385bcb078268cbbfca9fc41","",0,0,1,1,0,0,1,1,0,0,1,1,"#b9bfb3",PAD_gnw_judge,7,{{1,8},{1,4},{0,0},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_judge,7,0},
   {"gnw_dkjr","Donkey Kong Jr.","Donkey Kong Jr. (Game & Watch New Wide Screen)",1982,"sm510",-1,-1,3,0,"e0ef578e9362eb9a3cab631376df3cf55978f2de",4096,"","fa8321b3d8f81685da763d66fc148d339e6bcd55","",0,0,1.12,1.12,0,0,1,1,0,0,1,1,"",PAD_gnw_dkjr,9,{{1,4},{1,1},{1,2},{1,8}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_dkjr,9,0},
   {"gnw_tbridge","Turtle Bridge","Turtle Bridge (Game & Watch Wide Screen)",1982,"sm510",-1,-1,3,0,"b50d7f3a527ffe50771ef55fdf8214929bfa2253",4096,"","3f19d1e6584062944e56107d47ebe26335d50f42","",5,0,1.11,1.04,0,0,1,1,0,0,1,0.95,"",PAD_gnw_tbridge,4,{{0,8},{0,1},{0,0},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_tbridge,6,0},
-  {"gnw_stennis","Snoopy Tennis","Snoopy Tennis (Game & Watch Wide Screen)",1982,"sm510",-1,-1,3,0,"ff601765d88564b1570a59f5b1a4005c7b0fd66c",4096,"","6f35a4d610c952663761f7ccb74c6650752cac77","",0,0,1.12,1.12,0,0,1,1,0,0,1,1,"",PAD_gnw_stennis,7,{{0,0},{0,0},{0,2},{0,1}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_stennis,7,0},
+  {"gnw_stennis","Snoopy Tennis","Snoopy Tennis (Game & Watch Wide Screen)",1982,"sm510",-1,-1,3,0,"ff601765d88564b1570a59f5b1a4005c7b0fd66c",4096,"","6f35a4d610c952663761f7ccb74c6650752cac77","",0,0,1.12,1.12,0,0,1,1,0,0,1,1,"",PAD_gnw_stennis,8,{{0,0},{0,0},{0,2},{0,1}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_stennis,7,0},
   {"gnw_fireatk","Fire Attack","Fire Attack (Game & Watch Wide Screen)",1982,"sm510",-1,-1,3,0,"63afc3acd8a2a996095fa8ba2dfccd48e5214478",4096,"","1fbc224dac447fe3902920ee3f1afc11150b5962","",0,0,1.12,1.08,0,0,1,1,0,0,1,1,"",PAD_gnw_fireatk,6,{{0,0},{0,0},{0,0},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_fireatk,8,0},
   {"gnw_smb","Super Mario Bros.","Super Mario Bros. (Game & Watch New Wide Screen)",1986,"sm511",-1,-1,3,0,"3fa83f88e49ea9d7080fe935ec90ce69acbe8850",4096,"a1ce1e52627767752974ab0d49bec48ead36663e","9b7f41abe4e340e32893ff1ef6e4d696deadc637","",0,0,1.12,1.12,0,0,1,1,0,0,1,1,"",PAD_gnw_smb,9,{{1,8},{1,2},{1,1},{1,4}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_smb,8,0},
   {"gnw_manholeg","Manhole","Manhole (Game & Watch Gold)",1981,"sm5a",-1,-1,3,0,"8da8a714ecbdde7d0f257b52a5014993675a5f3f",1856,"","18f212ab5738756e0841d6afa401a03f7aaddf7b","",-5,-5,1.22,1.23,0,0,1,1,0,0,1,1,"",PAD_gnw_manholeg,6,{{0,0},{0,0},{0,0},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_gnw_manholeg,8,0},

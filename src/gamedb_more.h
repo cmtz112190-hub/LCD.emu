@@ -2,7 +2,7 @@
 #pragma once
 #include "gamedb_types.h"
 
-static const PadBind PAD_ktmnt[]={{12,0,2},{13,0,4},{14,0,1},{15,0,8},{4,2,1},{5,2,2},{9,1,8},{3,1,1}};
+static const PadBind PAD_ktmnt[]={{12,0,2},{13,0,4},{14,0,1},{15,0,8},{2,2,1},{1,2,2},{9,1,8},{3,1,1}};
 static const Action ACT_ktmnt[]={{"Left",0,1},{"Up",0,2},{"Down",0,4},{"Right",0,8},{"Game Select",1,1},{"Sound",1,2},{"Power Off",1,4},{"Power On / Start",1,8},{"Attack Left",2,1},{"Attack Right",2,2}};
 static const PadBind PAD_ktmnt2[]={{12,1,4},{13,1,8},{14,1,2},{15,1,1},{4,2,1},{5,2,1},{0,2,1},{9,0,8},{3,0,2}};
 static const Action ACT_ktmnt2[]={{"Power Off",0,1},{"In-game Pause",0,2},{"Sound",0,4},{"Power On / Start",0,8},{"Right",1,1},{"Left",1,2},{"Up",1,4},{"Down",1,8},{"Attack",2,1}};
@@ -69,19 +69,19 @@ static const Action ACT_tgoldeye[]={{"Kick",0,1},{"Up",0,4},{"Right",1,2},{"Left
 static const PadBind PAD_tbatfor[]={{0,0,1},{12,0,4},{15,1,2},{14,1,4},{13,2,2},{1,3,2},{2,4,1},{3,4,2},{4,5,1},{9,6,8}};
 static const Action ACT_tbatfor[]={{"Grappling Gun",0,1},{"Up",0,4},{"Right",1,2},{"Left",1,4},{"Down",2,2},{"Help",3,2},{"Batarang",4,1},{"Thruster",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
 static const PadBind PAD_tstrider[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{2,3,1},{0,3,2},{9,5,8},{3,4,1}};
-static const Action ACT_tstrider[]={{"Up",0,4},{"Right",1,2},{"Left",1,4},{"Down",2,2},{"Sword",3,1},{"Jump",3,2},{"Max Score",4,1},{"Power On / Start",5,8}};
+static const Action ACT_tstrider[]={{"Up",0,4},{"Right",1,2},{"Left",1,4},{"Down",2,2},{"Attack/Pick",3,1},{"Weapon",3,2},{"Select",4,1},{"Power On / Start",5,8}};
 static const PadBind PAD_tinday[]={{12,0,1},{0,0,4},{15,1,2},{14,1,4},{13,2,2},{2,3,2},{3,4,1},{9,5,8}};
 static const Action ACT_tinday[]={{"Shield",0,1},{"Fire",0,4},{"Right",1,2},{"Left",1,4},{"Alert",2,2},{"Velocity",3,2},{"Pause",4,1},{"Power On/Start",5,8}};
 static const PadBind PAD_tmchammer[]={{2,0,1},{12,0,4},{1,1,1},{3,1,2},{0,2,2},{15,2,4},{14,3,4},{13,4,4},{4,5,4},{9,6,8}};
 static const Action ACT_tmchammer[]={{"Leg Footwork Left",0,1},{"Arm Up",0,4},{"Leg Footwork Right",1,1},{"Leg Leaps Up/Jump",1,2},{"Leg Leaps Down",2,2},{"Arm Splits Right",2,4},{"Arm Splits Left",3,4},{"Arm Down",4,4},{"Mode",5,4},{"Power On/Start",6,8}};
 static const PadBind PAD_tdennis[]={{12,0,4},{14,1,4},{15,1,2},{13,2,2},{2,0,1},{3,4,1},{0,3,2},{1,4,2},{9,6,8},{4,5,1}};
 static const Action ACT_tdennis[]={{"Slingshot L",0,1},{"Up",0,4},{"Right",1,2},{"Left",1,4},{"Brake",2,2},{"Pick L",3,2},{"Slingshot R",4,1},{"Pick R",4,2},{"Pause",5,1},{"Power On / Start",6,8},{"Pause",5,1}};
-static const PadBind PAD_tsimquest[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{0,3,2},{3,4,1},{1,4,2},{4,4,2},{5,5,1},{9,6,8}};
+static const PadBind PAD_tsimquest[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{0,3,2},{3,4,1},{1,4,2},{5,5,1},{9,6,8}};
 static const Action ACT_tsimquest[]={{"Whip Up",0,4},{"Right",1,2},{"Left",1,4},{"Whip Down",2,2},{"Sword",3,2},{"Jump Up",4,1},{"Jump Right",4,2},{"Max Score",5,1},{"Power On / Start",6,8}};
 static const PadBind PAD_tnmarebc[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{0,3,1},{3,4,1},{9,6,8},{3,5,1}};
 static const Action ACT_tnmarebc[]={{"Up",0,4},{"Right",1,2},{"Left",1,4},{"Down",2,2},{"Button1",3,1},{"Pause",4,1},{"Power On/Start",6,8}};
 static const PadBind PAD_trockteer[]={{12,0,4},{14,1,4},{15,1,2},{13,2,2},{3,4,1},{2,4,2},{1,3,2},{9,6,8},{4,5,1}};
-static const Action ACT_trockteer[]={{"Up / Rocket Pack",0,4},{"Right",1,2},{"Rescue",1,4},{"Down / Pick",2,2},{"Fire Right",3,2},{"Fire Up",4,1},{"Fire Left",4,2},{"Pause",5,1},{"Power On / Start",6,8},{"Pause",5,1}};
+static const Action ACT_trockteer[]={{"Up / Rocket Pack",0,4},{"Right",1,2},{"Rescue",1,4},{"Down / Pick",2,2},{"Fire Right",3,2},{"Fire Up",4,1},{"Fire Left",4,2},{"Pause",5,1},{"Power On / Start",6,8}};
 static const PadBind PAD_tgargnf[]={{15,2,2},{14,2,4},{0,4,2},{2,5,1},{3,6,1},{9,7,8}};
 static const Action ACT_tgargnf[]={{"Right",2,2},{"Left",2,4},{"Punch/Claw",4,2},{"Call",5,1},{"Max Score",6,1},{"Power On/Start",7,8}};
 static const PadBind PAD_kdribble[]={{14,0,1},{12,0,2},{13,0,4},{15,0,8},{0,1,8},{4,1,8},{5,1,8},{9,2,1},{3,1,1}};
@@ -110,18 +110,18 @@ static const PadBind PAD_tkarnov[]={{12,0,1},{15,1,1},{14,1,2},{13,2,2},{0,3,2},
 static const Action ACT_tkarnov[]={{"Joystick Up",0,1},{"Joystick Right",1,1},{"Joystick Left",1,2},{"Joystick Down",2,2},{"Fire-Ball",3,2},{"Boomerang",4,2},{"Shield",4,4},{"Max Score",5,4},{"Power On/Start",6,8}};
 static const PadBind PAD_tvindictr[]={{12,0,4},{14,1,4},{15,1,2},{0,4,1},{1,3,2},{2,4,2},{3,5,1},{9,6,8}};
 static const Action ACT_tvindictr[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Gun Right",3,2},{"Fire",4,1},{"Gun Left",4,2},{"Max Score",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_taltbeast[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{3,3,2},{0,4,1},{1,4,2},{2,5,1},{9,6,8}};
+static const PadBind PAD_taltbeast[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{1,3,2},{0,4,1},{2,4,2},{11,5,1},{9,6,8}};
 static const Action ACT_taltbeast[]={{"Up",0,4},{"Right",1,2},{"Left",1,4},{"Down",2,2},{"Punch Right",3,2},{"Kick Attack",4,1},{"Punch Left",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_tgoldnaxe[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{5,3,2},{2,5,1},{9,6,8}};
+static const PadBind PAD_tgoldnaxe[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{0,3,2},{2,4,1},{1,4,2},{11,5,1},{9,6,8}};
 static const Action ACT_tgoldnaxe[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Magic",3,2},{"Attack Left",4,1},{"Attack Right",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
 static const PadBind PAD_trobocop2[]={{12,0,4},{15,1,2},{6,1,4},{13,2,2},{14,4,2},{2,5,1},{9,6,8}};
 static const Action ACT_trobocop2[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Rescue",1,4},{"Down/Pick",2,2},{"Shoot Right",3,2},{"Shoot Up",4,1},{"Shoot Left",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_tsharr2[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{6,3,1},{7,4,1},{9,5,8}};
+static const PadBind PAD_tsharr2[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{0,3,1},{7,4,1},{9,5,8}};
 static const Action ACT_tsharr2[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Button1",3,1},{"Max Score",4,1},{"Power On/Start",5,8}};
 static const PadBind PAD_tbtoads[]={{12,0,4},{14,1,4},{15,1,2},{13,2,2},{0,4,2},{1,3,2},{2,4,1},{3,5,1},{9,6,8}};
 static const Action ACT_tbtoads[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Attack Right",3,2},{"Select",4,1},{"Attack Left",4,2},{"Score",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_tflash[]={{14,1,4},{15,3,2},{0,4,2},{2,5,1},{9,7,8},{11,6,1}};
-static const Action ACT_tflash[]={{"Punch Brake",1,4},{"Run",3,2},{"Tie",4,2},{"Pick",5,1},{"Pause",6,1},{"Power On/Start",7,8}};
+static const PadBind PAD_tflash[]={{14,1,4},{15,3,2},{3,4,2},{1,5,1},{9,7,8},{4,6,1}};
+static const Action ACT_tflash[]={{"Punch/Brake",1,4},{"Run",3,2},{"Tie",4,2},{"Pick",5,1},{"Pause",6,1},{"Power On/Start",7,8}};
 static const PadBind PAD_thook[]={{12,0,4},{14,1,4},{15,1,2},{13,2,2},{2,4,2},{1,3,2},{0,4,1},{3,5,1},{9,6,8}};
 static const Action ACT_thook[]={{"Sword Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Sword Down/Dodge",2,2},{"Swing Right",3,2},{"Attack/Pick",4,1},{"Swing Left",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
 static const PadBind PAD_tmegaman3[]={{12,0,4},{15,1,2},{2,1,4},{13,2,2},{0,3,1},{6,3,2},{9,5,8},{3,4,1}};
@@ -138,21 +138,21 @@ static const PadBind PAD_tswampt[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{0,3,1},
 static const Action ACT_tswampt[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Punch/Fire",3,1},{"Throw",3,2},{"Pause",4,1},{"Power On/Start",5,8}};
 static const PadBind PAD_txmen[]={{12,0,4},{14,1,4},{15,1,2},{13,2,2},{0,4,1},{1,3,2},{2,4,2},{3,5,1},{9,6,8}};
 static const Action ACT_txmen[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Attack/Pick Right",3,2},{"Punch Claws",4,1},{"Attack Pick Left",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_taddams[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{6,3,2},{3,4,1},{2,4,2},{9,6,8},{11,5,1}};
+static const PadBind PAD_taddams[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{1,3,2},{3,4,1},{2,4,2},{9,6,8},{11,5,1}};
 static const Action ACT_taddams[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Take",3,2},{"Throw",4,1},{"Select",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_tbatmana[]={{1,1,4},{6,3,2},{0,4,2},{7,6,1},{9,7,8}};
+static const PadBind PAD_tbatmana[]={{12,1,4},{13,3,2},{0,4,2},{7,6,1},{9,7,8}};
 static const Action ACT_tbatmana[]={{"Jump",1,4},{"Fast",3,2},{"Throw Attack",4,2},{"Max Score",6,1},{"Power On/Start",7,8}};
 static const PadBind PAD_trobocop3[]={{1,0,4},{15,1,2},{6,1,4},{13,2,2},{12,4,1},{14,4,2},{2,5,1},{9,6,8}};
 static const Action ACT_trobocop3[]={{"Jump/Fly",0,4},{"Joystick Right",1,2},{"Rescue",1,4},{"Down/Pick",2,2},{"Shoot Right",3,2},{"Shoot Up",4,1},{"Shoot Left",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
 static const PadBind PAD_twworld[]={{6,0,4},{15,1,2},{14,1,4},{13,2,2},{0,4,1},{2,5,1},{9,6,8}};
 static const Action ACT_twworld[]={{"High Five",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Hockey Right",3,2},{"Shoot Cassandra",4,1},{"Hockey Left",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_tdummies[]={{12,0,4},{14,1,4},{15,1,2},{13,2,2},{0,3,1},{1,3,2},{9,5,8},{11,4,1}};
+static const PadBind PAD_tdummies[]={{12,0,4},{14,1,4},{15,1,2},{13,2,2},{0,3,1},{1,3,2},{9,5,8},{2,4,1}};
 static const Action ACT_tdummies[]={{"Joystick Up",0,4},{"Crash",1,2},{"Brake",1,4},{"Joystick Down",2,2},{"Accelerate",3,1},{"Pick",3,2},{"Pause",4,1},{"Power On/Start",5,8}};
-static const PadBind PAD_tsddragon[]={{14,0,1},{1,0,4},{15,1,2},{13,2,2},{5,3,2},{0,4,2},{2,5,1},{9,6,8}};
+static const PadBind PAD_tsddragon[]={{0,0,1},{1,4,1},{2,3,2},{3,4,2},{4,5,1},{9,6,8}};
 static const Action ACT_tsddragon[]={{"Kick Left",0,1},{"Jump",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Down/Pick",2,2},{"Special Technique",3,2},{"Kick Right",4,1},{"Punch",4,2},{"Select",5,1},{"Power On/Start",6,8}};
 static const PadBind PAD_ttransf2[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{0,3,1},{6,4,1},{7,4,2},{2,5,1},{9,6,8}};
 static const Action ACT_ttransf2[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Joystick Down",2,2},{"Attack",3,1},{"Call",4,1},{"Transform",4,2},{"Pause",5,1},{"Power On/Start",6,8}};
-static const PadBind PAD_txmenpx[]={{12,0,4},{15,1,2},{14,1,4},{2,2,2},{1,3,1},{6,3,2},{9,5,8},{11,4,1}};
+static const PadBind PAD_txmenpx[]={{12,0,4},{15,1,2},{14,1,4},{13,2,2},{1,3,1},{6,3,2},{9,5,8},{3,4,1}};
 static const Action ACT_txmenpx[]={{"Joystick Up",0,4},{"Joystick Right",1,2},{"Joystick Left",1,4},{"Pick",2,2},{"Jump",3,1},{"Move",3,2},{"Pause",4,1},{"Power On/Start",5,8}};
 static const PadBind PAD_tmigmax[]={{15,2,2},{14,2,4},{2,4,2},{6,5,1},{7,6,1},{9,7,8}};
 static const Action ACT_tmigmax[]={{"Joystick Right",2,2},{"Joystick Left",2,4},{"Pick",4,2},{"Call",5,1},{"Max Score",6,1},{"Power On/Start",7,8}};
@@ -217,9 +217,9 @@ static const GameDef GAMEDB_MORE[]={
   {"tinday","Independence Day","Independence Day (Tiger LCD)",1996,"sm510",-1,5,3,0,"06326b26d0f6757180724ba0bdeb4110cc7e29d6",4096,"","0348f0aca5d9b8e24f83c7e73b5e31f419fe60df","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tinday,8,{{1,4},{1,2},{0,1},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tinday,8,0},
   {"tmchammer","MC Hammer - U Can't Touch This","MC Hammer: U Can't Touch This (Tiger LCD)",1991,"sm511",-1,6,3,0,"296689be1ee05238e52e9882812868b2ea96202c",4096,"c00ae3b7c64dd9db96eab520fe674a40571fc15f","092396c56adae7f872c3b5916ef3ecf67ab30161","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tmchammer,10,{{3,4},{2,4},{0,4},{4,4}},1,{{0,1},{1,1},{1,2},{2,2}},ACT_tmchammer,10,0},
   {"tdennis","Dennis the Menace","Dennis the Menace (Tiger LCD)",1993,"sm510",-1,6,3,0,"1b3a170f32deec98e54ad09c04b404f5ae03dcea",4096,"","b84ef988051a6a883f3435a779ea67e544d50dae","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tdennis,10,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tdennis,11,0},
-  {"tsimquest","Castlevania II - Simon's Quest","Castlevania II: Simon's Quest (Tiger LCD)",1988,"sm510",-1,6,3,0,"86255bf9fea63f27d10552fbbfc5f8764846f0ab",4096,"","42cff257f28a1796a66fffd142c95644e0130e3b","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tsimquest,10,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tsimquest,9,0},
+  {"tsimquest","Castlevania II - Simon's Quest","Castlevania II: Simon's Quest (Tiger LCD)",1988,"sm510",-1,6,3,0,"86255bf9fea63f27d10552fbbfc5f8764846f0ab",4096,"","42cff257f28a1796a66fffd142c95644e0130e3b","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tsimquest,9,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tsimquest,9,0},
   {"tnmarebc","Nightmare Before Christmas","Nightmare Before Christmas (Tiger LCD)",1993,"sm510",-1,6,3,0,"8fd458575111b89d7c33c969e76703bde5ad2c36",4096,"","f0d2b6e6ee2328f54255532ad03d5d505ebbb23b","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tnmarebc,8,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tnmarebc,7,0},
-  {"trockteer","The Rocketeer","The Rocketeer (Tiger LCD)",1991,"sm510",-1,6,3,0,"04275833e1a79fd33226faf060890b66ae54e1d3",4096,"","5cd94655654614206ed11844ba31650edb51eb22","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_trockteer,9,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_trockteer,10,0},
+  {"trockteer","The Rocketeer","The Rocketeer (Tiger LCD)",1991,"sm510",-1,6,3,0,"04275833e1a79fd33226faf060890b66ae54e1d3",4096,"","5cd94655654614206ed11844ba31650edb51eb22","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_trockteer,9,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_trockteer,9,0},
   {"tgargnf","Gargoyles - Night Flight","Gargoyles: Night Flight (Tiger LCD)",1995,"sm511",-1,7,3,0,"dc01a89ac856133f948453aca5367b49d1b4b42b",4096,"81590f6a6c2b1aa53a9e9260a0e79eb4ce2f2d62","2c382b483683f1b9ea9ba2dd7d27479c0524a511","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tgargnf,6,{{2,4},{2,2},{0,0},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tgargnf,6,0},
   {"kdribble","Double Dribble","Double Dribble (handheld)",1989,"sm510",-1,-1,3,0,"64567f9f161e830a0634d5c89917ab866c26c0f8",4096,"","b5deb398bb9f5e56e5bbcbe477d54528fb989487","",0,0,0.88,0.91,0,0,1,1,0,0,1,1,"",PAD_kdribble,9,{{0,1},{0,8},{0,2},{0,4}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_kdribble,9,0},
   {"kbilly","The Adventures of Bayou Billy","The Adventures of Bayou Billy (handheld)",1990,"sm511",-1,-1,3,0,"619dd527187b43276d081cdb1b13e0a9a81f2c6a",4096,"8fc60081f46e392978d6950c74711fb7ebd154de","3e5f520733e8b720966028ed6a72062be5381f27","",0,0,0.88,0.91,0,0,1,1,0,0,1,1,"",PAD_kbilly,8,{{0,1},{0,8},{0,2},{0,4}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_kbilly,10,0},
@@ -235,7 +235,7 @@ static const GameDef GAMEDB_MORE[]={
   {"tkarnov","Karnov","Karnov (Tiger LCD)",1988,"sm510",-1,6,3,0,"143e39524f1dea523e0575f327ed189343cc87f5",4096,"","087cfde97e106c6fd8c52d3a1138e6bde2ad9289","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tkarnov,9,{{1,2},{1,1},{0,1},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tkarnov,9,0},
   {"tvindictr","Vindicators","Vindicators (Tiger LCD)",1989,"sm510",-1,6,3,0,"d2cb0f2e21ca2defe49a4b45f4c8e169ae9979ab",4096,"","3c8e7ab2cd81de72740b2948def07a2fc000a78a","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tvindictr,8,{{1,4},{1,2},{0,4},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tvindictr,8,0},
   {"taltbeast","Altered Beast","Altered Beast (Tiger LCD)",1990,"sm510",-1,6,3,0,"78371230dff872d6c07eefdbc4856c2a3336eb61",4096,"","ad005deaa35189e59317a07d860403adeef51aad","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_taltbeast,9,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_taltbeast,9,0},
-  {"tgoldnaxe","Golden Axe","Golden Axe (Tiger LCD)",1990,"sm510",-1,6,3,0,"23716e2a7c4bb4842b2af1a43fe88db44e18dc17",4096,"","bf9c2a1f4ae98ebe5eb9d381b0729588a150fa27","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tgoldnaxe,7,{{4,1},{4,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tgoldnaxe,9,0},
+  {"tgoldnaxe","Golden Axe","Golden Axe (Tiger LCD)",1990,"sm510",-1,6,3,0,"23716e2a7c4bb4842b2af1a43fe88db44e18dc17",4096,"","bf9c2a1f4ae98ebe5eb9d381b0729588a150fa27","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tgoldnaxe,9,{{4,1},{4,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tgoldnaxe,9,0},
   {"trobocop2","Robocop 2","Robocop 2 (Tiger LCD)",1990,"sm510",-1,6,3,0,"04275833e1a79fd33226faf060890b66ae54e1d3",4096,"","2932825ca03e008e5c2993882d363ae00df43f26","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_trobocop2,7,{{4,2},{3,2},{4,1},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_trobocop2,9,0},
   {"tsharr2","Space Harrier II","Space Harrier II (Tiger LCD)",1990,"sm510",-1,5,3,0,"9889dfec26089313ba2bdac845a75a26742d09e1",4096,"","2c523531059acdfa3a0cebac9d8f84f1971e1086","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tsharr2,7,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tsharr2,7,0},
   {"tbtoads","Battletoads","Battletoads (Tiger LCD)",1991,"sm510",-1,6,3,0,"2be97e63dfed51313e180d7388dd431058db5a51",4096,"","def54ab2f10123246f7809fc3caf3e9d26800f87","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tbtoads,9,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tbtoads,9,0},
@@ -253,9 +253,9 @@ static const GameDef GAMEDB_MORE[]={
   {"trobocop3","Robocop 3","Robocop 3 (Tiger LCD)",1992,"sm510",-1,6,3,0,"3165c85e16c062d2d9d0c0f1b1f6bd6079b4de15",4096,"","e8f692deecf489be22be570510175b750d65d5c5","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_trobocop3,8,{{4,2},{3,2},{4,1},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_trobocop3,9,0},
   {"twworld","Wayne's World","Wayne's World (Tiger LCD)",1992,"sm510",-1,6,3,0,"539989e12bbc4a719818546c5edcfda02b98210e",4096,"","e9c5adfb02b860fb97968957f282e685b1a4e3bc","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_twworld,7,{{4,2},{3,2},{0,0},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_twworld,9,0},
   {"tdummies","The Incredible Crash Dummies","The Incredible Crash Dummies (Tiger LCD)",1993,"sm510",-1,5,3,0,"0b26913a3fd2fde2b39549f0f7cbc3daaa41eb50",4096,"","937b3edd9c0949b9f7d01ef8920ac63b61e64909","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tdummies,8,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tdummies,8,0},
-  {"tsddragon","Super Double Dragon","Super Double Dragon (Tiger LCD)",1993,"sm510",-1,6,3,0,"470eb2f09a58ef05eb0b7c8e11380ad1d8ce4e1a",4096,"","4e4acb1b97845e529522ba21de846ce1dc74357d","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tsddragon,8,{{1,4},{4,1},{0,0},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tsddragon,10,0},
+  {"tsddragon","Super Double Dragon","Super Double Dragon (Tiger LCD)",1993,"sm510",-1,6,3,0,"470eb2f09a58ef05eb0b7c8e11380ad1d8ce4e1a",4096,"","4e4acb1b97845e529522ba21de846ce1dc74357d","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tsddragon,6,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tsddragon,10,0},
   {"ttransf2","Transformers - Generation 2","Transformers: Generation 2 (Tiger LCD)",1993,"sm510",-1,6,3,0,"b1bc3887c5088b3fe359585658e5c5236c09af9e",4096,"","9ce35bbfe1ea61c431eccaf32274faa4181587da","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_ttransf2,9,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_ttransf2,9,0},
-  {"txmenpx","X-Men - Project X","X-Men: Project X (Tiger LCD)",1993,"sm510",-1,5,3,0,"f94b1e3e60f002398b39c98946469dd1a6aa8e77",4096,"","78ac7cd32b36f214b5e6eada725378ccbca91987","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_txmenpx,8,{{1,4},{1,2},{0,4},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_txmenpx,8,0},
+  {"txmenpx","X-Men - Project X","X-Men: Project X (Tiger LCD)",1993,"sm510",-1,5,3,0,"f94b1e3e60f002398b39c98946469dd1a6aa8e77",4096,"","78ac7cd32b36f214b5e6eada725378ccbca91987","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_txmenpx,8,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_txmenpx,8,0},
   {"tmigmax","Mighty Max","Mighty Max (Tiger LCD)",1994,"sm511",-1,7,3,0,"829c722bf2c9554cb22baa6e987034c417196cc4",4096,"6bf2e3e8cecf9ec659ca587d53a2428521b702d8","ade145888aee60aac1a184d5b35754711dab22a0","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tmigmax,6,{{2,4},{2,2},{0,0},{0,0}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tmigmax,6,0},
   {"topaliens","Operation Aliens","Operation: Aliens (Tiger LCD)",1994,"sm510",-1,5,3,0,"f18f7cf842cddecf90d05ab0f90257bb76514f54",4096,"","efac0833f421212a81a8fc9b35c97369375aa1a9","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_topaliens,8,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_topaliens,8,0},
   {"tshadow","The Shadow","The Shadow (Tiger LCD)",1994,"sm510",-1,6,3,0,"30cae8b783a4f388193aee248fa18c6c1042e0ec",4096,"","94fcef33066e97266efcd0d91b60229859088b36","",0,0,1,1,0,0,1,1,0,0,1,1,"",PAD_tshadow,9,{{1,4},{1,2},{0,4},{2,2}},0,{{0,0},{0,0},{0,0},{0,0}},ACT_tshadow,9,0},

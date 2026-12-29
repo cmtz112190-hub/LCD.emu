@@ -15,6 +15,7 @@ struct Chip {
     virtual void reset() = 0; virtual void setInputRow(int row, int mask) = 0; virtual void setPinB(int) {} virtual void setPinBA(int) {}
     virtual void run(std::vector<float> &out) = 0;   // 1/60 s; adds the speaker's level, 32768 a second
     virtual int stateSize() const = 0; virtual void saveState(uint8_t *) const = 0; virtual bool loadState(const uint8_t *, int) = 0;
+    virtual bool dark() const { return false; }   // switched off (an LCD.sim game's Off): the whole screen goes black, the printed scene too
 };
 
 struct Sharp : Chip {   // the owner's

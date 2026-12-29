@@ -32,6 +32,7 @@ public:
 
     int segmentCount() const { return (int)segs.size(); }
     int boxX = 0, boxY = 0, boxW = 0, boxH = 0; // fitted art box (screen px)
+    int offX = 0, offY = 0; float scX = 1, scY = 1;   // scX scY: the owner's stretch, from the middle of the screen                     // the owner's nudge: segments moved this far (px), to line them up with the photo
 
 private:
     std::vector<Segment> segs;
